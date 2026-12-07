@@ -1,0 +1,97 @@
+local_route_repair:
+  ros__parameters:
+    # pluginlib 中注册的局部路线修复算法类型。
+    plugin: "local_route_repair/GridAStarRejoin"
+    # 全局路线、里程计和局部障碍点云必须共同使用的坐标系。
+    global_frame: "map"
+
+    topics:
+      # 静态全局指示线；由全局规划器在设置 Goalpoint 后发布。
+      global_path: "/global_plan_static"
+      # 已转换到全局 map 坐标系的机器人里程计。
+      odometry: "/state_estimation"
+      # 默认使用 terrain_analysis 输出；其 intensity 表示相对地面高度。
+      obstacle_cloud: "/terrain_map"
+      # 实际建议交给后续控制器跟踪的路线：绕障线加回归后的全局线。
+      active_path: "/active_tracking_path"
+      # 仅包含当前橙色局部绕障段，便于 RViz 调试。
+      detour_path: "/local_detour_path"
+      # 结构化文本状态；首版包含状态、进度、阻挡和回归弧长。
+      status: "/local_route_repair/status"
+      # 当前 active_path 是否可以使用；任何输入失效时立即为 false。
+      path_valid: "/local_route_repair/path_valid"
+      # 绕障线和状态文字 Marker。
+      markers: "/local_route_repair/markers"
+      # 真机融合模式下交给原版 localPlanner 的活动路线前视点。独立影子模式默认
+      # 不发布该话题，真机总启动文件会将其覆盖成 /way_point 并启用。
+      tracking_waypoint: "/local_route_repair/way_point"
+
+    tracking:
+      # false 保证单独启动插件时只观测、不接管运动；真机总启动文件显式覆盖为 true。
+      enabled: false
+      # 沿“局部绕障段 + 回归后的全局线”取得前视点。上游 FAR 通常将航点投影到
+      # 约 2.5 m；这里使用 2.0 m，在保留轨迹库绕障空间的同时适应实验室窄通道。
+      lookahead: 2.0
+      # /state_estimation 是雷达参考点时，先换算到机器狗机身中心。独立仿真默认 0，
+      # 真机总启动文件覆盖成与 localPlanner/pathFollower 完全相同的外参。
+      sensor_offset_x: 0.0
+      sensor_offset_y: 0.0
+
+    # 局部修复频率，单位 Hz。
+    planning_frequency: 10.0
+    # terrain_map 由约 3 Hz 的 registered_scan/state_estimation 生成，正常帧间隔
+    # 已有 0.32～0.35 s。1.20 s 允许短时丢 2～3 帧而不把有效路线清空；最终
+    # localPlanner 的 10 Hz 原始雷达层仍按 0.50 s 超时立即停车，不降低失联安全性。
+    maximum_cloud_age: 1.20
+    # 机器人里程计允许的最大接收间隔，单位 s；超时后输出空路径。
+    maximum_odometry_age: 0.50
+    # 当前可视窗口内路线允许的最大 Z 跨度，单位 m；超过时视为跨层连接段并拒绝二维修复。
+    maximum_same_layer_z_span: 0.35
+
+    cloud_filter:
+      # terrain_intensity：按 intensity 高度过滤；raw_height：按相对 Z；pre_filtered：输入已是障碍点。
+      mode: "terrain_intensity"
+      # terrain_intensity 模式下，高于该值的地形点作为障碍，单位 m。必须与
+      # localPlanner.obstacleHeightThre 一致，避免插件把地面起伏当障碍而下游认为可走。
+      obstacle_height_threshold: 0.30
+      # raw_height 模式下参与判障的最低相对高度，单位 m。
+      minimum_relative_z: -0.20
+      # raw_height 模式下参与判障的最高相对高度，单位 m。
+      maximum_relative_z: 0.80
+      # 删除机器人自身反射点的水平半径，单位 m；不得覆盖车体外紧邻的真实障碍。
+      self_filter_radius: 0.25
+
+    repair:
+      # 局部 A* 二维栅格分辨率，单位 m。
+      grid_resolution: 0.05
+      # MID360 局部障碍参与规划的水平半径，单位 m。
+      local_radius: 2.50
+      # 此层只生成局部引导线，按 Go2 的 0.31 m 实际横向宽度使用 0.20 m
+      # 保守半径；0.70 m 车长及转弯扫掠继续由下游 localPlanner 的有向足迹检查。
+      footprint_radius: 0.20
+      # 足迹之外保留 0.05 m，使局部引导线的硬净空为 0.25 m/侧。
+      safety_margin: 0.05
+      # terrain_map 已经按高度筛选；保留单点和“无数据障碍”，再由连续帧确认抑制瞬时噪声。
+      min_points_per_obstacle_cell: 1
+      # 指示线扫掠碰撞检查的弧长采样间距，单位 m。
+      collision_sample_step: 0.025
+      # 连续多少帧阻挡才进入绕障；确认期间保持停车语义。
+      block_confirm_frames: 2
+      # 连续多少帧清除才从局部绕障恢复全局线。
+      clear_confirm_frames: 3
+      # 回归点必须超过最后阻挡位置的最小路线弧长，单位 m。
+      minimum_rejoin_advance: 0.40
+      # 沿全局路线生成回归候选的间距，单位 m。
+      rejoin_candidate_spacing: 0.20
+      # 回归点之后还必须可见且无碰撞的路线长度，单位 m。
+      rejoin_clear_ahead: 0.35
+      # 每轮最多尝试的回归候选数量。
+      maximum_rejoin_candidates: 12
+      # 投影机器人进度时允许搜索后方路线的窗口，单位 m；最终进度仍保持单调。
+      projection_backtrack_window: 0.20
+      # A* 对低净空区域的代价权重。
+      clearance_cost_weight: 0.40
+      # 0.40 m 内只增加软代价、优先宽路；不会把 0.50 m 以上窄道直接封死。
+      preferred_clearance: 0.40
+      # 回归方向与原全局路线方向误差的代价权重。
+      heading_cost_weight: 0.25

@@ -1,0 +1,263 @@
+--- a/src/a_star.cpp
++++ b/src/a_star.cpp
+@@ -46,0 +47 @@
++  _dim3_size(0),
+@@ -104,0 +106 @@
++  const bool dimensions_changed = _dim3_size != dim_3_size;
+@@ -106 +107,0 @@
+-  unsigned int index;
+@@ -109 +110 @@
+-  if (getSizeX() != x_size || getSizeY() != y_size) {
++  if (dimensions_changed || getSizeX() != x_size || getSizeY() != y_size) {
+@@ -344,0 +346,9 @@
++  // When only heading differs, let the in-place primitives reach that heading
++  // instead of accepting a car-like analytic loop around the same position.
++  if (node->motion_table.allow_spin &&
++    std::hypot(node_coords.x-_goal_coordinates.x,node_coords.y-_goal_coordinates.y)<1e-4 &&
++    std::abs(std::remainder(node_coords.theta-_goal_coordinates.theta,
++      node->motion_table.num_angle_quantization_float))>.5f)
++  {
++    return NodePtr(nullptr);
++  }
+@@ -356 +366,19 @@
+-  unsigned int num_intervals = std::floor(d / sqrt_2);
++  unsigned int num_intervals = std::max(1U, static_cast<unsigned int>(std::ceil(d / sqrt_2)));
++  std::vector<double> fractions;
++  for(unsigned int i=1;i<num_intervals;++i)fractions.push_back(static_cast<double>(i)/num_intervals);
++  if(node->motion_table.reverse_enabled) {
++    // Preserve exact OMPL segment boundaries, especially forward/reverse cusps.
++    // A uniform sample can otherwise put a shortcut across a direction change.
++    const auto* reeds_shepp=static_cast<const ompl::base::ReedsSheppStateSpace*>(
++      node->motion_table.state_space.get());
++    const auto path=reeds_shepp->reedsShepp(from(),to());
++    double travelled=0;
++    for(unsigned int i=0;i<4;++i) {
++      travelled+=std::abs(path.length_[i]);
++      if(path.length()>0&&travelled>1e-8&&travelled<path.length()-1e-8)
++        fractions.push_back(travelled/path.length());
++    }
++    std::sort(fractions.begin(),fractions.end());
++    fractions.erase(std::unique(fractions.begin(),fractions.end(),
++      [](double a,double b){return std::abs(a-b)<1e-8;}),fractions.end());
++  }
+@@ -360 +388 @@
+-  possible_nodes.reserve(num_intervals - 1);  // We won't store this node or the goal
++  possible_nodes.reserve(fractions.size());  // We won't store this node or the goal
+@@ -369,2 +397,2 @@
+-  for (float i = 1; i < num_intervals; i++) {
+-    node->motion_table.state_space->interpolate(from(), to(), i / num_intervals, s());
++  for (const double fraction:fractions) {
++    node->motion_table.state_space->interpolate(from(), to(), fraction, s());
+@@ -385,0 +414,8 @@
++      if(next->wasVisited()||next==_goal||std::any_of(possible_nodes.begin(),possible_nodes.end(),
++        [&](const PossibleNode& item){return item.first==next;}))
++      {
++        // Never remove a cusp or spin by reusing/skipping a previously visited
++        // SE2 node. Reject this analytic connector and continue normal search.
++        for(const auto& item:possible_nodes)item.first->setPose(item.second);
++        return NodePtr(nullptr);
++      }
+@@ -389 +425,4 @@
+-      if (next->isNodeValid(_traverse_unknown, _collision_checker) && next != prev) {
++      if (next->isNodeValid(_traverse_unknown, _collision_checker) && next != prev &&
++        !_collision_checker.segmentInCollision(prev->pose.x, prev->pose.y,
++          next->pose.x, next->pose.y, next->pose.theta * node->motion_table.bin_size,
++          _traverse_unknown)) {
+@@ -409,0 +449,7 @@
++  if (!_goal->isNodeValid(_traverse_unknown, _collision_checker) ||
++    _collision_checker.segmentInCollision(prev->pose.x, prev->pose.y,
++      _goal->pose.x, _goal->pose.y, _goal->pose.theta * node->motion_table.bin_size,
++      _traverse_unknown)) {
++    for (const auto & entry : possible_nodes) {entry.first->setPose(entry.second);}
++    return NodePtr(nullptr);
++  }
+@@ -455 +501 @@
+-  return path.size() > 1;
++  return !path.empty();
+@@ -472 +518 @@
+-  return path.size() > 1;
++  return !path.empty();
+--- a/src/node_se2.cpp
++++ b/src/node_se2.cpp
+@@ -61,0 +62,3 @@
++  allow_spin = search_info.allow_spin;
++  spin_penalty = search_info.spin_penalty;
++  reverse_enabled = false;
+@@ -101,0 +105,4 @@
++  if (allow_spin) {
++    projections.emplace_back(0.0, 0.0, 1.0);   // Differential-drive left spin
++    projections.emplace_back(0.0, 0.0, -1.0);  // Differential-drive right spin
++  }
+@@ -122,0 +130,3 @@
++  allow_spin = search_info.allow_spin;
++  spin_penalty = search_info.spin_penalty;
++  reverse_enabled = true;
+@@ -146,0 +157,4 @@
++  if (allow_spin) {
++    projections.emplace_back(0.0, 0.0, 1.0);   // Differential-drive left spin
++    projections.emplace_back(0.0, 0.0, -1.0);  // Differential-drive right spin
++  }
+@@ -237,5 +250,0 @@
+-  // this is the first node
+-  if (getMotionPrimitiveIndex() == std::numeric_limits<unsigned int>::max()) {
+-    return NodeSE2::neutral_cost;
+-  }
+-
+@@ -244,2 +253,14 @@
+-
+-  if (child->getMotionPrimitiveIndex() == 0 || child->getMotionPrimitiveIndex() == 3) {
++  const auto child_motion = child->getMotionPrimitiveIndex();
++  if (motion_table.isSpin(child_motion)) {
++    // Positive cost prevents zero-distance rotation cycles. Keep a chosen
++    // rotation direction instead of alternating left/right on every bin.
++    travel_cost = travel_cost_raw * motion_table.spin_penalty;
++    if (motion_table.isSpin(getMotionPrimitiveIndex()) &&
++      getMotionPrimitiveIndex() != child_motion)
++    {
++      travel_cost += travel_cost_raw * motion_table.change_penalty;
++    }
++    return travel_cost;
++  }
++
++  if (child_motion == 0 || (motion_table.reverse_enabled && child_motion == 3)) {
+@@ -259,2 +280,2 @@
+-  if (getMotionPrimitiveIndex() > 2) {
+-    // reverse direction
++  if (motion_table.isReverse(child_motion)) {
++    // Apply the penalty to the chosen child action, not the previous action.
+@@ -261,0 +283,6 @@
++  }
++  if (getMotionPrimitiveIndex()!=std::numeric_limits<unsigned int>::max() &&
++    !motion_table.isSpin(getMotionPrimitiveIndex()) &&
++    motion_table.isReverse(getMotionPrimitiveIndex())!=motion_table.isReverse(child_motion))
++  {
++    travel_cost += travel_cost_raw * motion_table.change_penalty;
+@@ -281 +308,6 @@
+-  const float motion_heuristic = motion_table.state_space->distance(from(), to());
++  // Car-like distance is not a lower bound once in-place turns are legal.
++  // Keep its mature geometry for analytic connections, but guide the added
++  // differential-drive actions with the positional lower bound.
++  const float motion_heuristic = motion_table.allow_spin?
++    std::hypot(node_coords.x-goal_coords.x,node_coords.y-goal_coords.y):
++    motion_table.state_space->distance(from(), to());
+@@ -326,14 +358,2 @@
+-  unsigned int size = costmap->getSizeInCellsX() * costmap->getSizeInCellsY();
+-  if (_wavefront_heuristic.size() == size) {
+-    // must reset all values
+-    for (unsigned int i = 0; i != _wavefront_heuristic.size(); i++) {
+-      _wavefront_heuristic[i] = 0;
+-    }
+-  } else {
+-    unsigned int wavefront_size = _wavefront_heuristic.size();
+-    _wavefront_heuristic.resize(size, 0);
+-    // must reset values for non-constructed indices
+-    for (unsigned int i = 0; i != wavefront_size; i++) {
+-      _wavefront_heuristic[i] = 0;
+-    }
+-  }
++  const unsigned int size = costmap->getSizeInCellsX() * costmap->getSizeInCellsY();
++  _wavefront_heuristic.assign(size, 0);
+@@ -354 +374 @@
+-  static const std::vector<int> neighborhood = {1, -1,  // left right
++  const std::vector<int> neighborhood = {1, -1,  // left right
+@@ -359 +379 @@
+-  while (!q.empty() || idx == start_index) {
++  while (!q.empty()) {
+@@ -375 +395 @@
+-        static_cast<float>(costmap->getCost(idx)) < INSCRIBED)
++        static_cast<float>(costmap->getCost(new_idx)) < INSCRIBED)
+@@ -422 +442,4 @@
+-      if (neighbor->isNodeValid(traverse_unknown, collision_checker)) {
++      if (neighbor->isNodeValid(traverse_unknown, collision_checker) &&
++        !collision_checker.segmentInCollision(node->pose.x, node->pose.y,
++          neighbor->pose.x, neighbor->pose.y, neighbor->pose.theta * motion_table.bin_size,
++          traverse_unknown)) {
+--- a/include/smac_planner/collision_checker.hpp
++++ b/include/smac_planner/collision_checker.hpp
+@@ -16,0 +17,4 @@
++#include <algorithm>
++#include <cmath>
++#include <functional>
++#include <utility>
+@@ -31,0 +36,28 @@
++  using WorldPointCollision = std::function<bool(double, double)>;
++  using WorldSegmentCollision = std::function<bool(double, double, double, double)>;
++  // Optional adapter-owned exact geometry checks. Install after createGraph;
++  // returning true rejects an edge inside search, leaving alternatives open.
++  void setWorldCollisionCallbacks(WorldPointCollision point, WorldSegmentCollision segment)
++  {
++    world_point_collision_ = std::move(point);
++    world_segment_collision_ = std::move(segment);
++  }
++  // Search edges cross multiple cells even when both endpoint poses are valid.
++  // Check the same short chord emitted in the returned discrete path.
++  bool segmentInCollision(float ax, float ay, float bx, float by, float theta, bool unknown)
++  {
++    if (world_segment_collision_) {
++      const double r = costmap_->getResolution();
++      const double ox = costmap_->getOriginX(), oy = costmap_->getOriginY();
++      const bool collision = world_segment_collision_(ox+(ax+0.5)*r, oy+(ay+0.5)*r,
++        ox+(bx+0.5)*r, oy+(by+0.5)*r);
++      if (collision) footprint_cost_ = OCCUPIED;
++      return collision;
++    }
++    const int samples = std::max(1, static_cast<int>(std::ceil(std::hypot(bx-ax, by-ay) / 0.4)));
++    for (int i=0; i<=samples; ++i) {
++      const float ratio = static_cast<float>(i) / samples;
++      if (inCollision(ax+ratio*(bx-ax), ay+ratio*(by-ay), theta, unknown)) return true;
++    }
++    return false;
++  }
+@@ -69 +101,14 @@
+-    costmap_->mapToWorld(static_cast<double>(x), static_cast<double>(y), wx, wy);
++    wx = costmap_->getOriginX() + (static_cast<double>(x) + 0.5) * costmap_->getResolution();
++    wy = costmap_->getOriginY() + (static_cast<double>(y) + 0.5) * costmap_->getResolution();
++    unsigned int mx, my;
++    if (!costmap_->worldToMap(wx, wy, mx, my)) {
++      footprint_cost_ = OCCUPIED;
++      return true;
++    }
++    if (world_point_collision_) {
++      const bool collision = world_point_collision_(wx, wy);
++      // Exact geometry owns collision; the inflated cell centre only supplies cost.
++      footprint_cost_ = collision ? OCCUPIED :
++        std::min<float>(costmap_->getCost(mx, my), INSCRIBED - 1);
++      return collision;
++    }
+@@ -83,2 +128 @@
+-      footprint_cost_ = costmap_->getCost(
+-        static_cast<unsigned int>(x), static_cast<unsigned int>(y));
++      footprint_cost_ = costmap_->getCost(mx, my);
+@@ -105,0 +150,2 @@
++  WorldPointCollision world_point_collision_;
++  WorldSegmentCollision world_segment_collision_;
+--- a/include/smac_planner/a_star.hpp
++++ b/include/smac_planner/a_star.hpp
+@@ -153,0 +154,7 @@
++  // Called after createGraph so callbacks bind the current map and raw geometry.
++  void setWorldCollisionCallbacks(GridCollisionChecker::WorldPointCollision point,
++    GridCollisionChecker::WorldSegmentCollision segment)
++  {
++    _collision_checker.setWorldCollisionCallbacks(std::move(point), std::move(segment));
++  }
++
+--- a/include/smac_planner/node_se2.hpp
++++ b/include/smac_planner/node_se2.hpp
+@@ -120,0 +121,8 @@
++  bool isSpin(unsigned int index) const {
++    return index<projections.size()&&projections[index]._x==0.0f&&
++      projections[index]._y==0.0f&&projections[index]._theta!=0.0f;
++  }
++  bool isReverse(unsigned int index) const {
++    return reverse_enabled&&index>=3&&index<6;
++  }
++
+@@ -129,0 +138,3 @@
++  bool allow_spin{false};
++  bool reverse_enabled{false};
++  float spin_penalty{2.0f};
+--- a/include/smac_planner/types.hpp
++++ b/include/smac_planner/types.hpp
+@@ -37,0 +38,2 @@
++  bool allow_spin{false};
++  float spin_penalty{2.0f};

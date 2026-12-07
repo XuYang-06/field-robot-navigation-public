@@ -1,0 +1,46 @@
+# Example profile. Set mounting geometry and verify chassis control before hardware use.
+wheeled_base:
+  base_length: 0.58
+  base_width: 0.5
+  footprint_margin: 0.03
+  planning_radius_override: 0.3
+  sensor_offset_x: 0.30
+  sensor_offset_y: 0.20
+  robot_ground_offset: 0.85
+  mid360_roll: 0.0
+  mid360_pitch: 0.0
+  mid360_yaw: 0.0
+  mid360_x: 0.0
+  mid360_y: 0.0
+  mid360_z: 0.0
+  raw_min_rel_z: -0.81
+  raw_max_rel_z: 0.65
+  raw_min_range: 0.12
+  terrain_min_rel_z: -1.0
+  terrain_max_rel_z: 0.8
+  ground_height_tolerance: 0.08
+  max_step_height: 0.04
+  max_slope: 0.35
+  free_height: 0.04
+  obstacle_height: 0.1
+  obstacle_max_height: 1.5
+  max_speed: 1.4
+  max_yaw_rate: 1.0
+  reported_base_max_speed: 3.0
+  grid_half_width: 8.0
+  control_lookahead: 1.0
+  route_check_horizon: 3.0
+  raw_forward_max_x: 3.0
+  raw_guard_radius: 3.0
+  max_linear_acceleration: 1.0
+  max_yaw_acceleration: 2.0
+  bridge_calibration: null
+  can_spin_in_place: true
+  geometry_confirmed: false
+  calibration_confirmed: false
+  stm32_watchdog_confirmed: true
+preview_notes:
+  purpose: localization_and_planning_preview_only
+  terrain_parameters: engineering_starting_values_not_measured_vehicle_capabilities
+  real_device_profile: wheeled_base.yaml
+  motion_commissioned: false

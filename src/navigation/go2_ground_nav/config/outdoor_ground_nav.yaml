@@ -1,0 +1,44 @@
+go2_grid_planner:
+  ros__parameters:
+    grid.resolution: 0.15
+    grid.half_width: 8.0
+    grid.inflation_radius: 0.42
+    grid.precise_inflation: false
+    grid.free_height: 0.10
+    grid.obstacle_height: 0.30
+    grid.minimum_ground_hits: 2
+    grid.minimum_obstacle_hits: 2
+    grid.max_step_height: 0.10
+    grid.max_slope: 0.30
+    grid.slope_filter_radius: 0
+    grid.slope_filter_tolerance: 0.05
+    robot.sensor_offset_x: 0.22
+    robot.sensor_offset_y: 0.0
+    control.max_speed: 0.20
+    control.max_yaw_rate: 0.35
+    control.lookahead: 0.60
+    control.goal_tolerance: 0.40
+    control.frontier_buffer: 0.45
+    raw.min_rel_z: -0.42
+    raw.max_rel_z: 0.25
+    raw.min_range: 0.25
+    raw.support_radius: 0.12
+    raw.forward_max_x: 0.85
+    # Conservative outdoor defaults; PCD hybrid launch explicitly narrows these.
+    raw.forward_half_width: 0.38
+    raw.turning_half_width: 0.32
+    raw.obstacle_hold_seconds: 0.80
+    # Empty topics retain the original Point-LIO-only local-goal mode.
+    # The PCD hybrid launch overrides both topics together and rejects direct /goal_point.
+    global_route.path_topic: ""
+    global_route.static_terrain_topic: ""
+    global_route.max_age: 1.20
+    global_route.lookahead: 2.0
+    global_route.max_start_distance: 1.5
+
+go2_sport_command_gate:
+  ros__parameters:
+    enable_motion: false
+    expected_existing_sport_publishers: -1
+    max_speed: 0.20
+    max_yaw_rate: 0.35

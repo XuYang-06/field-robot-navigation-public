@@ -1,0 +1,250 @@
+# FAR 静态 PCD 分层三维地形适配器参数
+#
+# 该节点不会把整栋建筑压成一张 XY 栅格。每个 XY 列可保留多个候选地面高度，
+# 再从机器人脚下的地面开始，沿连续地面、坡道或楼梯做连通扩展。
+# 输出点的 Z 是真实地图高度，intensity 是“该点相对所属地面的高度”。
+
+far_pcd_terrain_adapter:
+  ros__parameters:
+    map:
+      # 原始静态 PCD。节点直接读取该文件，不依赖 /full_map 显示话题。
+      pcd_path: ""
+
+      # PCD 与里程计、Goalpoint、FAR 必须共同使用的坐标系。
+      frame_id: "map"
+
+      # 原始 PCD 的 XYZ 三维体素滤波边长。0.05 m 保留墙角和窄通道细节，
+      # 同时压缩累计重复回波；这不是离群点滤波，孤立噪点需由支撑数参数剔除。
+      source_voxel_size: 0.05
+
+      # RViz 完整地图仅用于显示，使用更粗体素避免大点云拖慢 DDS/RViz。
+      publish_full_map: true
+      display_voxel_size: 0.20
+
+    surface:
+      # XY 地面候选索引分辨率。它只用于寻找水平表面，不是二维占据栅格。
+      xy_resolution: 0.10
+
+      # 每个 XY 列内部保留高度层的 Z 分辨率。
+      z_resolution: 0.05
+
+      # 判断一个 Z 体素是否属于水平面时，在 XY 邻域内搜索的半径。
+      horizontal_support_radius: 0.30
+
+      # 邻格回波与当前候选高度相差不超过该值，才算同一水平面支撑。
+      support_z_tolerance: 0.10
+
+      # 候选地面至少需要多少个不同 XY 邻格支撑。增大可排除墙面和稀疏噪声，
+      # 但过大会删除窄通道边缘；当前 scans.pcd 建议从 8 开始。
+      min_support_cells: 8
+
+      # 支撑点至少覆盖多少个环向扇区。直墙通常只覆盖两个相反方向，地面会覆盖更多。
+      min_support_sectors: 3
+
+      # 同一 XY 列中，相距小于该值的厚地面/噪声带合并成一个候选面。
+      # 不同楼板通常相隔数米，因此仍会分别保留。
+      candidate_min_separation: 0.35
+
+      # 从种子向周围候选面建立普通连接时的最大水平空隙。
+      neighbor_distance: 0.22
+
+      # 普通连续地面的最大相邻高度差和最大坡度。
+      max_height_delta: 0.12
+      max_slope_deg: 30.0
+      slope_height_slack: 0.04
+
+      # 允许有充分水平支撑的相邻踏步建立连接；不会连接数米高的上下楼板。
+      # 首次在新地图使用时保持 false，避免密集家具形成“假楼梯”；确认楼梯候选后再开启。
+      stair_enabled: false
+      stair_max_step_height: 0.22
+      stair_max_horizontal_gap: 0.18
+
+    layer_tracking:
+      # 里程计参考点到脚下地面的高度。scans.pcd 起点实测约 0.62～0.63 m。
+      robot_ground_offset: 0.62
+
+      # 里程计参考点（MID360）相对机器狗机身中心的水平外参。离线仿真里程计
+      # 已表示机身中心，因此默认均为 0；真机启动文件会覆盖为与 localPlanner
+      # 相同的 sensorOffsetX/Y，避免提前一个雷达外参距离判断“已到终点”。
+      sensor_offset_x: 0.0
+      sensor_offset_y: 0.0
+
+      # 在机器人 XY 附近寻找种子地面的水平半径与期望高度容差。
+      seed_xy_radius: 0.40
+      seed_z_tolerance: 0.30
+
+      # 候选地面必须位于里程计点下方此距离范围，避免把 2.11 m 天花板选成地面。
+      search_below_min: 0.35
+      search_below_max: 0.90
+
+      # 换层迟滞。机器人未沿楼梯连续改变高度时，不允许种子突然跳到另一楼板。
+      layer_switch_hysteresis: 0.25
+
+      # 楼梯模式关闭时，连通地表相对当前种子地面的最大累计高差。
+      # 这不是固定世界 Z 切片：机器人在坡面上移动后种子仍会随脚下高度更新；
+      # 它只防止单个局部窗口通过连续小台阶一路“爬上”桌椅或货架。
+      max_height_from_seed_when_stairs_disabled: 0.20
+
+      # 每次只向 FAR 输出机器人周围的当前连通地表；移动后再增量更新全局可见图。
+      local_radius: 8.0
+
+      # Hybrid opt-in: freeze the complete connected map layer after localization.
+      # A new initial pose or localization loss invalidates it; clearing goals does not.
+      stable_global_terrain: false
+
+      # 墙脚或稀疏格没有直接地面回波时，从相邻已选地表补充地面参考的半径。
+      ground_fill_radius: 0.25
+
+    obstacle:
+      # 低于本值的相对高度写成自由地形；FAR 的 util/terrain_free_Z 必须相同。
+      min_height_above_ground: 0.25
+
+      # Go2 机身高度约 0.62 m；只统计脚底以上 0.25～0.70 m 的碰撞带。
+      # 更高的桌面、吊物和上层回波不应投影成地面障碍。连续墙体在此高度带内
+      # 仍有大量回波，因此不会因为过滤 0.70 m 以上的点而消失。
+      max_height_above_ground: 0.70
+
+      # 允许地面测量点略低于候选面的容差。
+      ground_below_tolerance: 0.12
+
+      # 累计静态 PCD 同一列回波很密：先要求该列至少 3 个有效点，其中至少 4 个
+      # 落入障碍高度带，且障碍比例不低于 15%，才确认该列存在障碍。
+      min_points_per_column: 3
+      min_obstacle_points: 4
+      min_obstacle_ratio: 0.15
+
+      # 每个 0.10 m XY 列最多向 FAR 保留的障碍高度样本数。2 表示最低和最高样本，
+      # 足以保留连续墙体轮廓，同时避免多帧累计墙柱的十几个垂直点反复加权。
+      # 设为 0 会保留全部垂直样本，容易让杂物密集实验室重新形成规划“牢笼”。
+      column_max_samples: 2
+
+      # 未找到所属地面的点只进入 unknown_debug，不作为障碍送给 FAR。
+      unknown_is_obstacle: false
+
+    runtime:
+      # FAR 需要重复观测来稳定轮廓和可见图，因此静止时也会按此频率重发缓存地形。
+      publish_rate_hz: 2.5
+
+      # 移动超过该距离后重新选择当前地表并分类；更小更及时，但计算频率更高。
+      recompute_distance: 0.05
+      recompute_height: 0.03
+
+    goal:
+      # RViz 原始目标先进入 raw_goal；只有全局可达、足迹无碰撞的候选面才会被接受。
+      # 目标 Z 是机器人参考点高度，代码会减 robot_ground_offset 后匹配对应楼面。
+      enable_surface_snap: true
+      raw_topic: "/far_pcd_terrain_adapter/raw_goal"
+      # output_topic 给 FAR 保留轮廓诊断；最终目标单独发布，不能与阶段点混用。
+      output_topic: "/goal_point"
+      final_topic: "/far_pcd_terrain_adapter/final_goal"
+      snap_radius: 0.60
+      max_vertical_error: 0.45
+
+    global_route:
+      # 在整张 PCD 的分层候选面上运行 A*，并发布静态全局引导线。
+      enabled: true
+      # Legacy/default 3D tracking remains unchanged. The flat-ground Go2 PCD
+      # entry overrides this so local and global completion both use body XY.
+      # Surface/layer selection still checks height in either mode.
+      planar_tracking: false
+
+      # 沿静态 A* 路线取 0.8 m 前视点。0.5 m 航点可能落在新增障碍内部或紧邻
+      # 障碍，使局部规划器只会追逐被挡住的近点；0.8 m 能给局部绕障留下障碍后
+      # 的回归目标，同时仍显著短于曾经会跨过实验室急弯的 2 m。
+      stage_distance: 0.8
+
+      # 仅在 publish_guide_waypoint=false、重新由 FAR 接管运动时参与阶段超时试探。
+      stage_retry_timeout_sec: 2.0
+
+      # 关闭直接引导模式时，FAR 无法连接阶段点所用的前视距离试探顺序；直接引导
+      # 模式下不让 FAR 状态阻断路线。距离仍不得小于“到达阈值＋一个地表格”。
+      stage_trial_distances: [0.8, 0.5, 1.2, 1.6, 2.0]
+      stage_reached_tolerance: 0.20
+      final_reached_tolerance: 0.30
+
+      # 静态全局图保留 0.10 m（一格）硬净空；完整机体余量和动态障碍继续由
+      # local_planner 根据实时局部点云检查，避免在稀疏 PCD 上重复膨胀封死窄门。
+      body_clearance_radius: 0.10
+
+      # 在 0.325 m 内增加软代价，优先选宽路，但不直接封死 PCD 中的狭窄通道。
+      preferred_clearance_radius: 0.325
+      proximity_cost_weight: 3.0
+      goal_snap_cost_weight: 5.0
+
+      # 起点受累计点云轻微污染时，允许吸附到附近自由候选面；真机第一段仍由
+      # local_planner 根据实时局部点云检查。
+      start_snap_radius: 0.60
+
+      # false 允许穿过 PCD 的小孔洞，但路线中心仍必须有连续地面候选；动态未知
+      # 障碍应由实时局部点云处理。改 true 更保守，也可能封死稀疏窄道。
+      unknown_is_blocked: false
+      vertical_cost_weight: 2.0
+      visualization_height: 0.08
+
+      # false：适配器只发布完整静态路线；真机由 local_route_repair 融合实时
+      # terrain_map、生成绕障回归路线并成为 /way_point 的唯一发布者。
+      publish_guide_waypoint: false
+
+    dynamic_obstacles:
+      # 启用“静态全局 PCD + 局部点云增量层”模式。局部点云不会永久写入
+      # clean_with_route.pcd，而是临时修改全局 A* 的可通行候选面。
+      enabled: true
+
+      # terrainAnalysis 已在 map 坐标系输出实时地形，intensity 是相对局部地面的高度。
+      input_topic: "/terrain_map"
+
+      # 与 localPlanner 的 obstacleHeightThre 保持一致；只有高于 0.30 m 的点才可能
+      # 成为增量障碍，避免地面起伏触发全局重规划。
+      obstacle_height_threshold: 0.30
+
+      # 把局部障碍投影到某一地表候选时，只阻挡该地表以上 0.25～1.20 m 的回波。
+      # 因此同一 XY 上其他楼层不会被压到一起，也不会被本层障碍误封。
+      minimum_height_above_surface: 0.25
+      maximum_height_above_surface: 1.20
+
+      # 只接受机器人周围此半径内的实时障碍，并删除机身附近的自身反射。
+      observation_radius: 6.0
+      self_filter_radius: 0.25
+
+      # 增量障碍体素和时间滤波。连续 2 帧出现才确认；最后一次观测后保留 6 秒，
+      # 足够全局规划绕行，又不会把已经移走的人或箱子永久写死在地图中。
+      voxel_size: 0.10
+      confirmation_frames: 2
+      confirmation_max_gap_sec: 0.60
+      persistence_sec: 6.0
+
+      # 用三维邻域与静态 PCD 对照。匹配到墙、柱、家具等已有回波的点属于静态层，
+      # 不重复膨胀；只有静态 PCD 中没有对应回波的点才进入“局部新增障碍”层。
+      static_match_radius: 0.18
+      static_match_z_tolerance: 0.15
+
+      # 新增障碍的全局 A* 硬净空按 Go2 半宽约 0.155 m 加定位、跟踪余量取
+      # 0.25 m；最终有向足迹和原始雷达仍由 localPlanner 逐帧复核。
+      clearance_radius: 0.25
+
+      # 当前全局路线被新增障碍挡住时，最快每 0.5 秒重规划一次；如果局部障碍把
+      # 所有路线暂时封死，则保持停车并每 1 秒对原 Goalpoint 重试。
+      replan_min_interval_sec: 0.50
+      replan_retry_sec: 1.0
+
+    topics:
+      odometry: "/state_estimation"
+      terrain_cloud: "/far_pcd_terrain_adapter/terrain_cloud"
+      terrain_local_cloud: "/far_pcd_terrain_adapter/terrain_local_cloud"
+      full_map: "/far_pcd_terrain_adapter/full_map"
+      surface_candidates_debug: "/far_pcd_terrain_adapter/surface_candidates_debug"
+      selected_ground_debug: "/far_pcd_terrain_adapter/selected_ground_debug"
+      free_debug: "/far_pcd_terrain_adapter/free_debug"
+      obstacle_debug: "/far_pcd_terrain_adapter/obstacle_debug"
+      unknown_debug: "/far_pcd_terrain_adapter/unknown_debug"
+      snapped_goal_debug: "/far_pcd_terrain_adapter/goal_on_surface"
+      global_guide_path: "/far_pcd_terrain_adapter/global_guide_path"
+      blocked_candidates_debug: "/far_pcd_terrain_adapter/blocked_candidates_debug"
+      status: "/far_pcd_terrain_adapter/status"
+      # 直接引导模式下只用于诊断；FAR 的 NO_PATH 不再阻断已验证的全局路线。
+      far_status: "/far_planner/status"
+      guide_waypoint: "/way_point"
+      # 青绿色：确认后且不属于静态 PCD 的局部新增障碍。
+      dynamic_obstacles_debug: "/far_pcd_terrain_adapter/dynamic_obstacles_debug"
+      # 紫色：被局部新增障碍临时屏蔽的分层全局地表候选。
+      dynamic_blocked_candidates_debug: "/far_pcd_terrain_adapter/dynamic_blocked_candidates_debug"

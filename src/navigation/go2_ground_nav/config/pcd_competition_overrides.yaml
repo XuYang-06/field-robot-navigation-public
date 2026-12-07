@@ -1,0 +1,24 @@
+# Explicit contact-tolerant competition profile; NOT the normal real-robot
+# default. A 25 cm circle is NOT a measured body/leg footprint and can collide.
+# Use only on a supervised closed competition course without people in reach.
+# This overlays pcd_navigation_overrides.yaml; localization, source freshness,
+# emergency stop, command ownership, unknown cells and terrain limits remain.
+adapter:
+  global_route.body_clearance_radius: 0.25
+  global_route.preferred_clearance_radius: 0.40
+  dynamic_obstacles.clearance_radius: 0.25
+planner:
+  competition.enabled: true
+  # Bounded retreat from supported front-only clearance intrusion. The core
+  # validates supported ground, monotonically increasing existing clearance,
+  # no newly entered obstacle and rear raw returns before accepting motion.
+  competition.recovery_enabled: true
+  competition.recovery_max_distance: 0.40
+  competition.recovery_speed: 0.06
+  competition.recovery_timeout: 8.0
+  grid.inflation_radius: 0.25
+  raw.forward_max_x: 0.60
+  raw.forward_half_width: 0.24
+  # Rear/side contacts may restrict turning without vetoing straight forward
+  # travel. Do NOT remove rear points or disable the turning collision check.
+  raw.turning_half_width: 0.28

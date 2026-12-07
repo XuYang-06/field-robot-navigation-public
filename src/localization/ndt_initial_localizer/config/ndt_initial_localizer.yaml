@@ -1,0 +1,504 @@
+/**:
+  ros__parameters:
+    # -------------------- 定位地图 --------------------
+    map:
+      # NDT 使用的预构建 PCD 地图路径；当前地图已预先按 0.10 m 降采样。
+      # 由整理版 launch 的 pcd_path/GO2_MAP_PATH 注入，避免误读旧工作区地图。
+      pcd_path: ""
+      # 地图点云及最终全局定位结果使用的坐标系名称。
+      frame_id: "map"
+      # 地图加载后的体素降采样边长，单位 m；应与预处理地图分辨率一致。
+      voxel_size: 0.10
+      # 是否发布未降采样的原始地图；大地图开启后会明显增加内存和带宽。
+      publish_raw_map: false
+      # 原始地图允许重复发布的最小时间间隔，单位 s；仅在上一项开启时生效。
+      raw_publish_interval_sec: 5.0
+
+    # -------------------- 规划器地形地图 --------------------
+    planner_map:
+      # 是否由定位地图生成供路径规划器使用的地形栅格点云。
+      enabled: true
+      # 规划器地形地图的发布话题。
+      topic: "/ndt_localizer/planner_terrain_map"
+      # 地形栅格的 XY 单元边长，单位 m；越小越精细但计算量越大。
+      voxel_size: 0.20
+      # 每个栅格最低点以上仍判为空闲空间的高度，单位 m。
+      free_height_above_min_z: 0.25
+      # 判断同一栅格内点是否属于近地面的高度差阈值，单位 m。
+      ground_height_threshold: 0.15
+      # 相对地面达到该高度后开始视为障碍物，单位 m。
+      obstacle_min_height: 0.25
+      # 相对地面高于该值的点不参与低矮障碍判定，单位 m。
+      obstacle_max_height: 1.20
+      # 一个栅格至少包含多少点才参与地形分类。
+      min_points_per_cell: 3
+      # 障碍物向周围膨胀的半径，单位 m，用于给机器人留安全余量。
+      obstacle_inflation_radius: 0.35
+      # 发布点云中空闲单元使用的 intensity 值。
+      free_intensity: 0.0
+      # 发布点云中障碍单元使用的 intensity 值。
+      obstacle_intensity: 1.0
+      # 发布点云中未知单元使用的 intensity 值。
+      unknown_intensity: -1.0
+      # 是否额外发布空闲、障碍和未知层，便于 RViz 调试。
+      publish_debug_layers: true
+
+    # -------------------- 输入输出话题 --------------------
+    topics:
+      # Point-LIO 在局部坐标系中发布的配准点云，是匹配源点云。
+      local_cloud: "/registered_scan_local"
+      # Point-LIO 局部里程计话题，用于运动补偿和机器人运动检查。
+      local_odometry: "/state_estimation_local"
+      # 人工定位或 ArUco 节点给出的地图初始位姿话题。
+      initial_pose: "/initialpose"
+      # NDT 定位后转换到地图坐标系的注册点云话题。
+      global_cloud: "/registered_scan"
+      # NDT 定位后输出的地图坐标系全局里程计话题。
+      global_odometry: "/state_estimation"
+      # 定位是否可供导航使用的布尔话题；true 才会放行自主控制。
+      ready: "/localization_ready"
+      # NDT 状态、失败原因和匹配指标的文本话题。
+      status: "/localization_status"
+
+    # -------------------- 坐标系名称 --------------------
+    frames:
+      # 全局地图坐标系。
+      map: "map"
+      # Point-LIO 初始化时建立的局部坐标系。
+      local: "camera_init"
+      # 机器人机体参考坐标系。
+      robot: "aft_mapped"
+
+    # -------------------- RViz 朝向显示 --------------------
+    visualization:
+      # 仅用于 RViz 显示机器人前向的平面坐标系名称。
+      heading_frame: "vehicle_heading_green"
+      # 显示坐标系相对机器人 +X 的偏航补偿角，单位 deg；-90° 使绿色 +Y 指向前方。
+      heading_yaw_offset_deg: -90.0
+
+    # -------------------- 初值附近的地图区域 --------------------
+    initial_guess:
+      # 从初始位置中心截取的地图 ROI 长度，单位 m。
+      roi_size_x: 18.0
+      # 从初始位置中心截取的地图 ROI 宽度，单位 m。
+      roi_size_y: 18.0
+      # 从初始位置中心截取的地图 ROI 高度，单位 m。
+      roi_size_z: 5.0
+      # 在初始朝向两侧进行候选搜索的最大偏航范围，单位 deg。
+      yaw_search_range_deg: 5.0
+      # 生成偏航候选时的角度步长，单位 deg。
+      yaw_search_step_deg: 1.0
+
+    # -------------------- NDT 前端栅格粗匹配 --------------------
+    frontend:
+      # 动态家具会降低体素命中率；FPFH + TEASER++ 用高外点率对应关系
+      # 另外生成一个粗配准候选。缺少依赖或特征不足时自动退回原网格前端。
+      teaser:
+        enabled: true
+        required: false
+        keep_grid_candidates: true
+        voxel_size: 0.25
+        normal_radius: 0.60
+        feature_radius: 1.00
+        max_keypoints: 1800
+        max_correspondences: 800
+        feature_ratio_threshold: 0.85
+        mutual_correspondence: true
+        min_correspondences: 60
+        # TEASER 只生成候选，不直接放行定位；15 个分散内点之后仍需通过 NDT 和完整验证链。
+        min_inliers: 15
+        min_inlier_ratio: 0.08
+        min_inlier_xy_extent: 2.0
+        min_inlier_z_extent: 0.60
+        noise_bound: 0.30
+        rotation_gnc_factor: 1.40
+        rotation_max_iterations: 100
+        rotation_cost_threshold: 0.000001
+        max_clique_time_sec: 0.30
+        max_clique_threads: 4
+        max_translation_from_initial: 3.0
+        max_yaw_from_initial_deg: 15.0
+        max_tilt_deg: 5.0
+        project_seed_to_planar: true
+
+      grid_match:
+        # 是否先用快速栅格评分产生 NDT 初始候选。
+        enabled: true
+        # 是否强制栅格匹配成功；true 时没有合格种子就拒绝本次定位。
+        required: true
+        # 是否在栅格评分中使用 XYZ 三维结构；false 时仅比较平面 XY。
+        use_3d: true
+        # 栅格匹配的体素分辨率，单位 m。
+        resolution: 0.20
+        # 源点附近存在目标点即计为命中的搜索半径，单位 m。
+        hit_radius: 0.30
+        # 初始位置周围的 XY 搜索半径，单位 m；人工初值可能存在米级误差，保留 3 m 搜索范围。
+        xy_search_range: 3.0
+        # XY 精搜索步长，单位 m。
+        xy_step: 0.20
+        # 栅格前端自身的偏航搜索范围，单位 deg。
+        yaw_search_range_deg: 5.0
+        # 栅格前端偏航精搜索步长，单位 deg。
+        yaw_step_deg: 1.0
+        # 源点落在地图附近的最低比例；允许少量可移动物体变化，之后仍需
+        # 通过反向覆盖、稳定核心、完整源点支持率和 RMSE 检查。
+        min_hit_ratio: 0.15
+        # 地图局部目标点被源点反向覆盖的最低比例。
+        min_reverse_hit_ratio: 0.05
+        # 源点与目标点几何尺度相似度的最低比例，用于排除明显错误区域。
+        min_scale_ratio: 0.35
+        # 候选平移距离的评分惩罚权重；越大越偏向 ArUco/人工初值。
+        score_xy_penalty: 0.002
+        # 候选偏航差的评分惩罚权重；越大越偏向初始朝向。
+        score_yaw_penalty: 0.001
+        # 计算尺度包围盒时增加的边界余量，单位 m。
+        scale_bbox_margin: 0.50
+        # 最多送入 NDT 精配准的独立候选数量；由 5 降为 3 以减少重复计算。
+        top_k: 3
+        # 非极大值抑制时认为候选位置重复的距离，单位 m。
+        nms_translation: 0.60
+        # 非极大值抑制时认为候选方向重复的角度，单位 deg。
+        nms_yaw_deg: 2.0
+        # 正向“源点落入地图”得分权重。
+        forward_score_weight: 0.20
+        # 反向“地图被源点覆盖”得分权重。
+        reverse_score_weight: 0.35
+        # 双向重叠综合得分权重。
+        symmetric_score_weight: 0.35
+        # 几何尺度一致性得分权重；四项权重之和应为 1。
+        scale_score_weight: 0.10
+
+    # -------------------- 动态局部子地图 --------------------
+    submap:
+      # 每轮累计局部点云的目标时长，单位 s；动态快速档由 3.0 s 降为 1.2 s。
+      accumulation_duration: 1.2
+      # 达到累计时长后至少需要的点云帧数。
+      min_frames: 3
+      # 即使累计时长条件未满足，到达该帧数也强制开始匹配，防止无限等待。
+      max_frames: 20
+      # 降采样和过滤前要求的最低累计点数。
+      min_points: 1200
+      # 源子地图进行体素降采样时的体素边长，单位 m。
+      voxel_size: 0.10
+      # 删除距离雷达过近点的最小半径，单位 m。
+      min_range: 0.8
+      # 删除距离雷达过远点的最大半径，单位 m。
+      max_range: 25.0
+      # 是否要求累计期间机器人近似静止；Point-LIO 已在 camera_init 配准，动态模式关闭此限制。
+      require_stationary: false
+      # 静止模式允许的最大累计平移，单位 m；仅 require_stationary=true 时生效。
+      max_stationary_translation: 0.08
+      # 静止模式允许的最大累计偏航变化，单位 deg；仅 require_stationary=true 时生效。
+      max_stationary_yaw_deg: 2.0
+
+    # -------------------- 精配准后端选择 --------------------
+    registration:
+      # 当前使用的精配准后端；ndt_omp 在这张稠密地图上更稳定。
+      backend: "ndt_omp"
+      # 是否在 NDT 后再运行一次 GICP 精修；关闭可避免额外耗时和局部极值。
+      enable_gicp_refinement: false
+      # 是否强制最终结果仅保留 XY 和 yaw；false 会保留地图对 roll、pitch、z 的修正。
+      force_planar_result: false
+
+    # -------------------- 可选 small_gicp 后端 --------------------
+    small_gicp:
+      # small_gicp 算法类型；仅 registration.backend 选择 small_gicp 系列时生效。
+      type: "GICP"
+      # small_gicp 对源点云的降采样分辨率，单位 m。
+      downsampling_resolution: 0.25
+      # VGICP 体素协方差分辨率，单位 m。
+      voxel_resolution: 1.0
+      # 建立对应点时允许的最大距离，单位 m。
+      max_correspondence_distance: 1.0
+      # 旋转增量小于该角度时认为收敛，单位 deg。
+      rotation_epsilon_deg: 0.1
+      # 平移增量小于该值时认为收敛，单位 m。
+      translation_epsilon: 0.001
+      # small_gicp 单个候选的最大迭代次数。
+      max_iterations: 30
+      # small_gicp 使用的 CPU 工作线程数。
+      num_threads: 4
+      # 到达最大迭代次数但结果有限时，是否允许交给后续严格验证继续判断。
+      accept_max_iteration_candidate: true
+      # 接受“达到最大迭代”候选前至少需要的有效内点数量。
+      min_inliers_for_max_iteration_candidate: 100
+
+    # -------------------- 定位确认方式 --------------------
+    confirmation:
+      # 是否要求操作员手工确认候选；false 时通过一致性验证后自动接受。
+      require_manual_confirmation: false
+      # 手工接受当前定位候选的布尔话题。
+      confirm_topic: "/confirm_localization"
+      # 手工拒绝当前定位候选的布尔话题。
+      reject_topic: "/reject_localization"
+
+    # -------------------- 多分辨率 NDT_OMP --------------------
+    ndt:
+      # 从粗到细的 NDT 体素分辨率列表，单位 m。
+      resolutions: [1.0, 0.5, 0.25]
+      # 每一级分辨率对应的优化步长。
+      step_sizes: [0.30, 0.15, 0.08]
+      # 每一级分辨率对应的最大迭代次数。
+      max_iterations: [40, 35, 30]
+      # 变换增量低于该值时提前结束迭代。
+      transformation_epsilon: 0.01
+      # NDT_OMP 使用的 CPU 线程数；Ryzen 5600X 使用 6 个物理核心。
+      num_threads: 6
+      # 邻域体素搜索方式；KDTREE 更稳健但比 DIRECT 系列稍慢。
+      neighborhood_search_method: "KDTREE"
+
+    # -------------------- 可选 PCL GICP 精修 --------------------
+    gicp:
+      # 是否启用 PCL GICP；当前 registration 配置下保持关闭。
+      enabled: false
+      # GICP 最大迭代次数。
+      max_iterations: 30
+      # GICP 对应点最大距离，单位 m。
+      max_correspondence_distance: 0.50
+      # GICP 平移收敛阈值。
+      transformation_epsilon: 0.0001
+      # GICP 旋转收敛阈值。
+      rotation_epsilon: 0.0001
+      # GICP 使用的 CPU 线程数。
+      num_threads: 4
+      # GICP 结果相对 NDT 最多允许修正的平移量，单位 m。
+      max_delta_translation_from_ndt: 0.40
+      # GICP 结果相对 NDT 最多允许修正的偏航角，单位 deg。
+      max_delta_yaw_deg_from_ndt: 5.0
+
+    # -------------------- 匹配结果安全验证 --------------------
+    validation:
+      # 可选：匹配后的底盘附近必须有符合安装高度、具有二维空间分布的地图点。
+      # 默认关闭以保持已有 Go2 入口；轮式 launch 使用同一安装高度和 XY 偏移显式开启。
+      # 这是必要的地面支持检查，不替代地形适配器的可通行性判断。
+      require_robot_ground_support: false
+      robot_ground_support:
+        sensor_offset_x: 0.0
+        sensor_offset_y: 0.0
+        radius: 0.40
+        min_points: 3
+        min_sensor_to_ground_gap: 0.25
+        max_sensor_to_ground_gap: 0.90
+        max_height_band: 0.06
+        min_xy_spread: 0.025
+      # 经过降采样和地面过滤后，源点云至少需要的点数。
+      min_source_points: 900
+      # 地图 ROI 经过过滤后至少需要的点数。
+      min_roi_points: 3000
+      # 判断源点与目标点构成内点的最大距离，单位 m。
+      inlier_distance: 0.50
+      # 源点能够在地图中找到对应点的最低比例。
+      min_overlap_ratio: 0.30
+      # 地图局部区域被源点覆盖的最低比例。
+      min_target_coverage_ratio: 0.08
+      # 双向对称重叠率的最低允许值。
+      min_symmetric_overlap_ratio: 0.08
+      # 全部有效对应点的最大外部均方根误差，单位 m。
+      max_external_rmse: 0.35
+      # 剔除最差尾部对应点后的最大均方根误差，单位 m。
+      max_trimmed_rmse: 0.25
+      # 双向对应关系的最大对称均方根误差，单位 m。
+      max_symmetric_rmse: 0.35
+      # 计算目标覆盖率时在源点包围盒外增加的边界，单位 m。
+      local_target_margin: 0.50
+      # 对应点几何尺度比例的最低值，用于发现地图或传感器尺度异常。
+      min_correspondence_scale_ratio: 0.65
+      # 计算 trimmed RMSE 时保留的最佳对应点比例。
+      trim_ratio: 0.90
+      # 匹配结果相对初值允许的最大 roll 改变量，单位 deg。
+      max_roll_deg: 15.0
+      # 匹配结果相对初值允许的最大 pitch 改变量，单位 deg。
+      max_pitch_deg: 20.0
+      # 匹配结果相对初值允许的最大 z 差，单位 m；当前地图与实时 Point-LIO
+      # 原点存在约 1.06 m 的垂直基准差，XY/yaw/RMSE 仍由独立门限严格约束。
+      max_z_difference: 1.30
+      # 最终姿态允许的最大绝对 roll，单位 deg。
+      max_abs_roll_deg: 15.0
+      # 最终姿态允许的最大绝对 pitch，单位 deg。
+      max_abs_pitch_deg: 20.0
+      # 最终结果允许写入的最大绝对 z 修正量，单位 m；覆盖当前新地图约
+      # 1.06 m 的垂直基准差，并留出地面起伏余量。
+      max_abs_z_correction: 1.30
+      # NDT 最终 XY 与 ArUco/人工初值之间允许的最大距离，单位 m。
+      max_deviation_from_initial_xy: 3.0
+      # NDT 最终 yaw 与 ArUco/人工初值之间允许的最大差值，单位 deg。
+      max_deviation_from_initial_yaw_deg: 15.0
+      # 接受定位前需要连续通过的独立子地图次数；保留 2 次以保护动态匹配。
+      required_consistent_results: 2
+      # 轮式完整入口强制 true：不同位置的近等分候选不能靠多轮重复而通过。
+      # false 保留其它现有入口的历史策略。
+      require_unambiguous_result: false
+      # 两轮独立定位结果之间允许的最大三维平移差，单位 m。
+      max_consistency_translation: 0.20
+      # 两轮独立定位结果之间允许的最大偏航差，单位 deg。
+      max_consistency_yaw_deg: 3.0
+      # 两轮独立定位结果之间允许的最大 roll 或 pitch 差，单位 deg。
+      max_consistency_tilt_deg: 3.0
+      # 源点云和地图 ROI 中非地面结构至少占有的比例，避免只用平地匹配。
+      min_non_ground_ratio: 0.10
+      # 最优与次优候选之间要求的最低评分差，用于拒绝环境歧义。
+      min_candidate_score_gap: 0.03
+      # 两个候选平移小于该距离时视为同一等价解，单位 m。
+      equivalent_candidate_translation: 0.15
+      # 两个候选偏航小于该角度时视为同一等价解，单位 deg。
+      equivalent_candidate_yaw_deg: 1.0
+      # 多个 NDT 候选归入同一共识簇的最大平移距离，单位 m。
+      consensus_cluster_translation: 0.35
+      # 多个 NDT 候选归入同一共识簇的最大偏航差，单位 deg。
+      consensus_cluster_yaw_deg: 3.0
+      # 每个共识支持候选对最终评分增加的权重。
+      consensus_support_weight: 0.08
+      # 点云至少应具有的垂直高度变化，单位 m，用于拒绝退化平面场景。
+      min_height_variation: 0.15
+      # XY 协方差较小特征值与较大特征值的最低比例，用于拒绝近直线场景。
+      min_xy_eigen_ratio: 0.03
+      # 是否启用严格的点云尺度包围盒检查；当前关闭，仅保留诊断比例。
+      enable_scale_check: false
+      # 开启尺度检查时，源/目标范围比例允许的最小值。
+      min_scale_extent_ratio: 0.08
+      # 开启尺度检查时，源/目标范围比例允许的最大值。
+      max_scale_extent_ratio: 8.0
+      # 最终候选评分中外部 RMSE 的惩罚权重。
+      selection_rmse_weight: 1.0
+      # 最终候选评分中相对初值偏航差的惩罚权重。
+      selection_yaw_weight: 0.001
+      # 最终候选评分中相对初值 XY 距离的惩罚权重。
+      selection_xy_weight: 0.01
+      # 候选非常接近初值时增加的奖励；0 表示不让初值压过几何质量。
+      selection_initial_bonus: 0.0
+
+    # -------------------- 匹配前地面过滤 --------------------
+    matching_filter:
+      remove_lowest_z:
+        # 是否删除点云最低处附近的地面带，增强墙面和物体等非地面结构权重。
+        enabled: true
+        # 从稳健最低高度向上删除的高度范围，单位 m。
+        height_above_min: 0.25
+        # 过滤后至少应保留的原始点数比例，低于时会回退避免过度过滤。
+        min_remaining_ratio: 0.15
+        # 过滤后至少应保留的点数，低于时会回退到未过滤点云。
+        min_remaining_points: 900
+        # 用该低分位数估计地面基准，避免单个异常最低点使过滤失效。
+        base_quantile: 0.05
+
+      # NDT 用墙面/主体结构求 XY 和姿态，最终 Z 由未删除地面的原始点云单独确定。
+      ground_z:
+        enabled: true
+        # 低分位数用于稳健估计地面高度，避免极少量玻璃穿透低点影响结果。
+        quantile: 0.05
+        # 地面基准上下纳入配对的高度带半宽，单位 m。
+        band_height: 0.20
+        # 地面点按 XY 配对时允许的最大水平距离，单位 m。
+        max_xy_correspondence_distance: 0.50
+        # 地面点充足时优先要求的对应点数上限。
+        min_correspondences: 300
+        # 地面点较少时仍不能低于该安全下限。
+        min_correspondence_floor: 150
+        # 自适应门限至少占源地面点的比例；最终门限为
+        # min(min_correspondences, max(floor, source_points * ratio))。
+        min_correspondence_ratio: 0.70
+        # 地面高度对配准后 Z 允许的最大二次修正，单位 m；当前两次失败样本
+        # 的预计补偿约 0.41--0.50 m，MAD 门限仍负责拒绝不一致地面。
+        max_adjustment_from_registration: 0.60
+        # 地面高度残差的最大中位绝对偏差，单位 m；动态场景失败快照为
+        # 0.174--0.175 m，放宽到 0.20 m 后仍由 RMSE/重叠率共同验证。
+        max_residual_mad: 0.20
+        # 第一轮宽门限核心的地面残差上限；只用于产生精配准初值，精配准
+        # 仍必须重新满足上面的 0.20 m 严格门限。
+        coarse_max_residual_mad: 0.25
+
+      # 以地图中有稳定对应关系的主体结构作为精配准输入，排除玻璃穿透点和远端鬼影。
+      map_consistent_core:
+        enabled: true
+        # 栅格粗位姿可能仍有角度误差，第一阶段用较宽门限提取粗核心，单位 m。
+        coarse_max_distance: 1.0
+        # 首轮 NDT 后重新提取精核心的地图最近邻门限，单位 m。
+        refined_max_distance: 0.50
+        # 核心点数下限，避免只用一小块墙面产生错误匹配。
+        min_points: 1500
+        # 核心至少占过滤后完整源点云的比例。
+        min_ratio: 0.25
+        # 最终位姿下完整源点云仍需满足的地图重叠率；略低于核心点比例，
+        # 允许椅子、纸箱等可移动物体变化，稳定结构仍需通过严格核心验证。
+        min_full_source_overlap_ratio: 0.27
+
+    # -------------------- 已定位后的周期复核 --------------------
+    periodic_check:
+      # 是否不依赖 ArUco、按固定周期重新检查地图匹配质量。
+      enabled: false
+      # 周期复核之间的时间间隔，单位 s。
+      interval_sec: 20.0
+      # 周期复核通过后是否自动更新 map 到局部坐标系变换。
+      update_transform: false
+      # 周期更新一次最多允许修改的平移量，单位 m。
+      max_translation_correction: 0.30
+      # 周期更新一次最多允许修改的偏航量，单位 deg。
+      max_yaw_correction_deg: 3.0
+
+    # -------------------- 局部里程计异常保护 --------------------
+    odometry_guard:
+      # 是否检查 Point-LIO 里程计跳变、速度和时间戳异常。
+      enabled: true
+      # 相邻里程计消息允许的最大平移跳变量，单位 m。
+      max_translation_step: 0.80
+      # 相邻里程计消息允许的最大偏航跳变量，单位 deg。
+      max_yaw_step_deg: 45.0
+      # 允许的最大线速度，单位 m/s。
+      max_speed_mps: 3.0
+      # 允许的最大偏航角速度，单位 deg/s。
+      max_yaw_rate_degps: 240.0
+      # 是否要求里程计时间戳严格单调递增。
+      require_monotonic_time: true
+
+    # -------------------- 实时调试输出 --------------------
+    debug:
+      # 是否持续发布地图与实时点云融合结果；动态快速档关闭以减少 CPU 和带宽。
+      publish_fused_debug_map: false
+      # 融合调试地图的最短发布时间间隔，单位 s；仅上一项开启时生效。
+      fused_debug_interval_sec: 1.0
+      # 融合调试地图的体素边长，单位 m；仅发布调试地图时生效。
+      fused_debug_voxel_size: 0.15
+      # 是否在日志中输出源点云与地图的尺度诊断信息。
+      publish_scale_diagnostics: true
+
+    # -------------------- 离线问题快照 --------------------
+    debug_dump:
+      # 是否允许把匹配点云和指标写入磁盘。
+      enabled: true
+      # 匹配失败时是否保存现场快照，便于离线排查。
+      dump_on_failure: true
+      # 操作员或验证逻辑拒绝候选时是否保存现场快照。
+      dump_on_reject: true
+      # 匹配成功时是否保存快照；动态快速档关闭以减少成功后的磁盘等待。
+      dump_on_success: false
+      # 调试快照保存目录；失败和拒绝记录会跨重启保留。
+      dump_dir: "/tmp/go2_ndt_initial_localizer_debug"
+
+    # -------------------- 导航链路监视器参数 --------------------
+    navigation_chain_monitor:
+      # 导航链路节点或话题超过该时间无更新时判为超时，单位 s。
+      timeout_sec: 2.0
+      # 导航链路综合状态的发布话题。
+      status_topic: "/ndt_localizer/navigation_chain_status"
+
+    # 通配参数文件同时供导航链路监视节点读取的顶层超时，单位 s。
+    timeout_sec: 2.0
+    # 通配参数文件同时供导航链路监视节点读取的顶层状态话题。
+    status_topic: "/ndt_localizer/navigation_chain_status"
+
+    # -------------------- 定位安全门 --------------------
+    gate:
+      # 定位成功前是否拦截自主规划速度命令。
+      block_autonomous_before_localized: true
+      # 尚未定位时是否允许手柄人工速度通过；false 表示人工也被安全门拦截。
+      allow_manual_before_localized: false
+      # 手柄线速度使用的 Joy axes 数组下标。
+      manual_joy_axis_linear: 4
+      # 手柄角速度使用的 Joy axes 数组下标。
+      manual_joy_axis_angular: 3
+      # 判断手柄是否正在人工控制的轴绝对值阈值。
+      manual_joy_threshold: 0.05
+      # 超过该时长未收到新 Joy 消息即认为人工控制失效，单位 s。
+      manual_joy_timeout: 0.5
+      # 定位安全门运行状态的文本话题。
+      status: "/localization_gate/status"

@@ -1,0 +1,17 @@
+<library path="simulation_obstacle_rviz_plugin">
+  <class name="simulation_obstacle_rviz_plugin/AddObstacle"
+         type="simulation_obstacle_rviz_plugin::AddObstacleTool"
+         base_class_type="rviz_common::Tool">
+    <description>Click map ground to add a simulation obstacle. Shortcut: O.</description>
+  </class>
+  <class name="simulation_obstacle_rviz_plugin/RemoveObstacle"
+         type="simulation_obstacle_rviz_plugin::RemoveObstacleTool"
+         base_class_type="rviz_common::Tool">
+    <description>Click near a simulation obstacle to remove it. Shortcut: D.</description>
+  </class>
+  <class name="simulation_obstacle_rviz_plugin/ClearObstacles"
+         type="simulation_obstacle_rviz_plugin::ClearObstaclesTool"
+         base_class_type="rviz_common::Tool">
+    <description>Remove all user-created simulation obstacles.</description>
+  </class>
+</library>

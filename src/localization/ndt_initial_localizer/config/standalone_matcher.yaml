@@ -1,0 +1,228 @@
+/**:
+  ros__parameters:
+    # map.pcd_path is intentionally supplied by standalone_matcher.launch.py.
+    # Keeping it empty here prevents a copied package from silently using the
+    # wrong machine's map.
+    map:
+      pcd_path: ""
+      frame_id: "map"
+      voxel_size: 0.10
+      publish_raw_map: false
+      raw_publish_interval_sec: 5.0
+
+    # Legacy functionality in the combined node is explicitly disabled.  The
+    # standalone entrypoint produces localization data, not a planner map.
+    planner_map:
+      enabled: false
+      publish_debug_layers: false
+
+    topics:
+      local_cloud: "/registered_scan_local"
+      local_odometry: "/state_estimation_local"
+      initial_pose: "/initialpose"
+      global_cloud: "/registered_scan"
+      global_odometry: "/state_estimation"
+      ready: "/localization_ready"
+      status: "/localization_status"
+
+    frames:
+      local: "camera_init"
+      robot: "aft_mapped"
+
+    # Display-only frame: RViz's green +Y axis points along the dog heading.
+    visualization:
+      heading_frame: "vehicle_heading_green"
+      heading_yaw_offset_deg: -90.0
+
+    initial_guess:
+      roi_size_x: 18.0
+      roi_size_y: 18.0
+      roi_size_z: 5.0
+      yaw_search_range_deg: 5.0
+      yaw_search_step_deg: 1.0
+
+    frontend:
+      # FPFH + TEASER++ 产生一个不依赖占据命中率的鲁棒粗位姿。它只是
+      # NDT 初值，不会绕过地图一致核心、双向覆盖率和 RMSE 安全验收。
+      teaser:
+        enabled: true
+        required: false
+        keep_grid_candidates: true
+        voxel_size: 0.25
+        normal_radius: 0.60
+        feature_radius: 1.00
+        max_keypoints: 1800
+        max_correspondences: 800
+        feature_ratio_threshold: 0.85
+        mutual_correspondence: true
+        min_correspondences: 60
+        # TEASER 只生成候选，不直接放行定位；15 个分散内点之后仍需通过 NDT 和完整验证链。
+        min_inliers: 15
+        min_inlier_ratio: 0.08
+        min_inlier_xy_extent: 2.0
+        min_inlier_z_extent: 0.60
+        noise_bound: 0.30
+        rotation_gnc_factor: 1.40
+        rotation_max_iterations: 100
+        rotation_cost_threshold: 0.000001
+        max_clique_time_sec: 0.30
+        max_clique_threads: 4
+        max_translation_from_initial: 3.0
+        max_yaw_from_initial_deg: 15.0
+        max_tilt_deg: 5.0
+        project_seed_to_planar: true
+
+      grid_match:
+        enabled: true
+        required: true
+        use_3d: true
+        resolution: 0.20
+        hit_radius: 0.30
+        xy_search_range: 3.0
+        xy_step: 0.20
+        yaw_search_range_deg: 5.0
+        yaw_step_deg: 1.0
+        min_hit_ratio: 0.15
+        min_reverse_hit_ratio: 0.05
+        min_scale_ratio: 0.35
+        score_xy_penalty: 0.002
+        score_yaw_penalty: 0.001
+        scale_bbox_margin: 0.50
+        top_k: 5
+        nms_translation: 0.60
+        nms_yaw_deg: 2.0
+        forward_score_weight: 0.20
+        reverse_score_weight: 0.35
+        symmetric_score_weight: 0.35
+        scale_score_weight: 0.10
+
+    submap:
+      accumulation_duration: 3.0
+      min_frames: 5
+      max_frames: 50
+      min_points: 1200
+      voxel_size: 0.10
+      min_range: 0.8
+      max_range: 25.0
+      require_stationary: true
+      max_stationary_translation: 0.08
+      max_stationary_yaw_deg: 2.0
+
+    registration:
+      backend: "ndt_omp"
+      enable_gicp_refinement: false
+      force_planar_result: false
+
+    ndt:
+      resolutions: [1.0, 0.5, 0.25]
+      step_sizes: [0.30, 0.15, 0.08]
+      max_iterations: [40, 35, 30]
+      transformation_epsilon: 0.01
+      num_threads: 4
+      neighborhood_search_method: "KDTREE"
+
+    gicp:
+      enabled: false
+      max_iterations: 30
+      max_correspondence_distance: 0.50
+      transformation_epsilon: 0.0001
+      rotation_epsilon: 0.0001
+      num_threads: 4
+      max_delta_translation_from_ndt: 0.40
+      max_delta_yaw_deg_from_ndt: 5.0
+
+    confirmation:
+      require_manual_confirmation: false
+      confirm_topic: "/confirm_localization"
+      reject_topic: "/reject_localization"
+
+    validation:
+      min_source_points: 900
+      min_roi_points: 3000
+      inlier_distance: 0.50
+      min_overlap_ratio: 0.30
+      min_target_coverage_ratio: 0.08
+      min_symmetric_overlap_ratio: 0.08
+      max_external_rmse: 0.35
+      max_trimmed_rmse: 0.25
+      max_symmetric_rmse: 0.35
+      local_target_margin: 0.50
+      min_correspondence_scale_ratio: 0.65
+      trim_ratio: 0.90
+      max_abs_roll_deg: 15.0
+      max_abs_pitch_deg: 20.0
+      max_z_difference: 1.30
+      max_abs_z_correction: 1.30
+      max_deviation_from_initial_xy: 3.0
+      max_deviation_from_initial_yaw_deg: 15.0
+      required_consistent_results: 1
+      max_consistency_translation: 0.20
+      max_consistency_yaw_deg: 3.0
+      max_consistency_tilt_deg: 3.0
+      min_non_ground_ratio: 0.10
+      min_candidate_score_gap: 0.03
+      equivalent_candidate_translation: 0.15
+      equivalent_candidate_yaw_deg: 1.0
+      consensus_cluster_translation: 0.35
+      consensus_cluster_yaw_deg: 3.0
+      consensus_support_weight: 0.08
+      min_height_variation: 0.15
+      min_xy_eigen_ratio: 0.03
+      enable_scale_check: false
+      min_scale_extent_ratio: 0.08
+      max_scale_extent_ratio: 8.0
+      selection_rmse_weight: 1.0
+      selection_yaw_weight: 0.001
+      selection_xy_weight: 0.01
+      selection_initial_bonus: 0.0
+
+    matching_filter:
+      remove_lowest_z:
+        enabled: true
+        height_above_min: 0.25
+        min_remaining_ratio: 0.15
+        min_remaining_points: 900
+        base_quantile: 0.05
+      ground_z:
+        enabled: true
+        quantile: 0.05
+        band_height: 0.20
+        max_xy_correspondence_distance: 0.50
+        min_correspondences: 300
+        min_correspondence_floor: 150
+        min_correspondence_ratio: 0.70
+        max_adjustment_from_registration: 0.60
+        max_residual_mad: 0.20
+        coarse_max_residual_mad: 0.25
+      map_consistent_core:
+        enabled: true
+        coarse_max_distance: 1.0
+        refined_max_distance: 0.50
+        min_points: 1500
+        min_ratio: 0.25
+        min_full_source_overlap_ratio: 0.27
+
+    periodic_check:
+      enabled: false
+      update_transform: false
+
+    odometry_guard:
+      enabled: true
+      max_translation_step: 0.80
+      max_yaw_step_deg: 45.0
+      max_speed_mps: 3.0
+      max_yaw_rate_degps: 240.0
+      require_monotonic_time: true
+
+    # Debug point clouds are matcher observability outputs.  Fused map and disk
+    # dumps are disabled to keep runtime and filesystem side effects minimal.
+    debug:
+      publish_fused_debug_map: false
+      publish_scale_diagnostics: true
+
+    debug_dump:
+      enabled: false
+      dump_on_failure: false
+      dump_on_reject: false
+      dump_on_success: false
+      dump_dir: "/tmp/ndt_initial_localizer_debug"

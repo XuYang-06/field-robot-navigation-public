@@ -1,0 +1,30 @@
+# Shared by the real PCD launch and the closed-loop regression. Do not silently
+# let a 10 cm global clearance feed a controller requiring 35 cm clearance.
+adapter:
+  # Search supported nearby surfaces, not the lowest point in the PCD.
+  # Allow posture/5 cm map quantization around the nominal 0.50 m offset;
+  # seed_z_tolerance, horizontal support and layer connectivity still apply.
+  layer_tracking.search_below_min: 0.10
+  layer_tracking.search_below_max: 0.90
+  global_route.body_clearance_radius: 0.35
+  global_route.preferred_clearance_radius: 0.50
+  global_route.final_reached_tolerance: 0.30
+  global_route.planar_tracking: true
+  dynamic_obstacles.clearance_radius: 0.35
+planner:
+  # 10 cm cells improve boundary resolution. This is NOT the robot radius.
+  grid.resolution: 0.10
+  grid.minimum_ground_hits: 1
+  grid.inflation_radius: 0.35
+  grid.precise_inflation: true
+  grid.slope_filter_radius: 1
+  grid.slope_filter_tolerance: 0.05
+  # Must be strictly smaller than the adapter's final 0.30 m tolerance.
+  control.goal_tolerance: 0.25
+  raw.forward_max_x: 0.70
+  raw.forward_half_width: 0.30
+  raw.turning_half_width: 0.28
+  raw.obstacle_hold_seconds: 0.35
+  global_route.path_topic: /far_pcd_terrain_adapter/global_guide_path
+  global_route.static_terrain_topic: /far_pcd_terrain_adapter/terrain_local_cloud
+  global_route.lookahead: 1.2

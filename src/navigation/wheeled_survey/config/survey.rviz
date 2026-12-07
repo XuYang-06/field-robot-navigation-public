@@ -1,0 +1,87 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Fixed Frame: map
+    Frame Rate: 20
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Ground
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 80
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Live lidar
+      Enabled: true
+      Topic:
+        Value: /registered_scan
+        Reliability Policy: Best Effort
+      Size (m): 0.04
+      Color Transformer: AxisColor
+      Style: Points
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Recorded 3D map
+      Enabled: true
+      Topic:
+        Value: /overall_map
+      Size (m): 0.03
+      Color Transformer: AxisColor
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Negative terrain (pits and unsafe slopes)
+      Enabled: true
+      Alpha: 1
+      Color Transformer: FlatColor
+      Color: 255; 40; 80
+      Style: Points
+      Size (Pixels): 5
+      Decay Time: 0
+      Topic:
+        Value: /wheeled_nav/negative_obstacles
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+    - Class: rviz_default_plugins/Map
+      Name: Traversability
+      Enabled: true
+      Topic:
+        Value: /hybrid_astar/costmap
+        Durability Policy: Transient Local
+      Alpha: 0.5
+    - Class: rviz_default_plugins/Path
+      Name: Nominal inward rings
+      Enabled: true
+      Topic:
+        Value: /survey/nominal_route
+        Durability Policy: Transient Local
+      Color: 120; 120; 255
+    - Class: rviz_default_plugins/Path
+      Name: Actual A-star route
+      Enabled: true
+      Topic:
+        Value: /hybrid_astar/path
+        Durability Policy: Transient Local
+      Color: 0; 255; 0
+    - Class: rviz_default_plugins/Pose
+      Name: Body centre
+      Enabled: true
+      Topic:
+        Value: /survey/body_pose
+        Reliability Policy: Best Effort
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 45
+      Focal Point: {X: 20, Y: 15, Z: 0}
+      Pitch: 1.4
+      Yaw: 0
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+Window Geometry:
+  Width: 1280
+  Height: 850

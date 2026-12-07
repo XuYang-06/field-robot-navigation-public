@@ -1,0 +1,194 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Tool Properties
+    Name: Tool Properties
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Metric Reference (1 m)
+      Enabled: true
+      Plane: XY
+      Cell Size: 1
+      Plane Cell Count: 60
+      Alpha: 0.20
+      Color: 140; 160; 180
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Existing Global PCD (read-only navigation map)
+      Enabled: true
+      Alpha: 0.45
+      Color Transformer: AxisColor
+      Axis: Z
+      Autocompute Value Bounds: true
+      Decay Time: 0
+      Size (Pixels): 2
+      Style: Points
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /far_pcd_terrain_adapter/full_map
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Supported Ground (toggle to inspect floor)
+      Enabled: false
+      Alpha: 0.65
+      Color Transformer: FlatColor
+      Color: 90; 255; 170
+      Decay Time: 0
+      Size (Pixels): 3
+      Style: Points
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /far_pcd_terrain_adapter/selected_ground_debug
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Local Observations (ideal PCD samples, NOT LiDAR)
+      Enabled: false
+      Alpha: 0.75
+      Color Transformer: FlatColor
+      Color: 255; 230; 110
+      Decay Time: 0
+      Size (Pixels): 3
+      Style: Points
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Best Effort
+        Value: /simulation/observed_cloud
+    - Class: rviz_default_plugins/Map
+      Name: Actual Grid - Optional Texture (GPU dependent)
+      Enabled: false
+      Alpha: 0.55
+      Color Scheme: map
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /go2_ground_nav/grid
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Actual Local Planner Grid (GPU compatible)
+      Enabled: true
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /simulation/grid_markers
+    - Class: rviz_default_plugins/Path
+      Name: Actual PCD Global Route
+      Enabled: true
+      Buffer Length: 1
+      Color: 60; 255; 130
+      Line Style: Lines
+      Line Width: 0.055
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /far_pcd_terrain_adapter/global_guide_path
+    - Class: rviz_default_plugins/Path
+      Name: Actual Local Planned Path
+      Enabled: true
+      Buffer Length: 1
+      Color: 255; 175; 40
+      Line Style: Lines
+      Line Width: 0.045
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /go2_ground_nav/path
+    - Class: rviz_default_plugins/Path
+      Name: Simulated Executed Trajectory
+      Enabled: true
+      Buffer Length: 1
+      Color: 30; 210; 255
+      Line Style: Lines
+      Line Width: 0.06
+      Topic:
+        Depth: 1
+        Durability Policy: Transient Local
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /simulation/trajectory
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Simulated Robot and Planning Envelope
+      Enabled: true
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /simulation/robot_markers
+    - Class: rviz_default_plugins/InteractiveMarkers
+      Name: Dynamic Obstacles (drag / right click)
+      Enabled: true
+      Interactive Markers Namespace: /simulation/obstacle_controls
+      Show Descriptions: true
+      Show Axes: false
+      Show Visual Aids: false
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Simulator and Navigation Status
+      Enabled: true
+      Topic:
+        Depth: 1
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /simulation/status_markers
+    - Class: rviz_default_plugins/TF
+      Name: Body and Sensor Frames (optional)
+      Enabled: false
+      Show Axes: true
+      Show Arrows: false
+      Show Names: true
+      Marker Scale: 0.4
+  Enabled: true
+  Global Options:
+    Background Color: 18; 25; 36
+    Fixed Frame: map
+    Frame Rate: 20
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/SetInitialPose
+      Topic: /initialpose
+    - Class: rviz_default_plugins/PublishPoint
+      Single click: true
+      Topic: /go2_ground_nav/clicked_goal
+    - Class: simulation_obstacle_rviz_plugin/AddObstacle
+    - Class: simulation_obstacle_rviz_plugin/RemoveObstacle
+    - Class: simulation_obstacle_rviz_plugin/ClearObstacles
+    - Class: rviz_default_plugins/Measure
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Angle: 0
+      Name: PCD Navigation - Click Start and Goal
+      Near Clip Distance: 0.01
+      Scale: 50
+      Target Frame: map
+      Value: TopDownOrtho (rviz_default_plugins)
+      X: 0
+      Y: 0
+    Saved: ~
+Window Geometry:
+  Height: 1000
+  Width: 1500
+  X: 50
+  Y: 50

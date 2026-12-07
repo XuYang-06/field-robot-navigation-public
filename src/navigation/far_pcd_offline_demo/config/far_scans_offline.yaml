@@ -1,0 +1,581 @@
+# clean_with_route.pcd 离线全局规划参数
+#
+# 本文件同时配置三个节点：
+# 1. far_pcd_terrain_adapter：从 clean_with_route.pcd 选择当前连通楼面并生成三维地形点云；
+# 2. far_offline_pose_source：根据静态 A* 的短前视点移动虚拟机器狗并发布里程计；
+# 3. far_planner：保留轮廓、可见图与状态输出，用于和全局路线对照诊断。
+#
+# 修改后需要重新启动 far_scans_offline.launch.py 才会生效。
+# 距离和高度单位均为米，角度单位均为度。
+
+# ============================================================================
+# 一、分层三维 PCD 地形适配参数（当前 FAR 的实际输入）
+# ============================================================================
+far_pcd_terrain_adapter:
+  ros__parameters:
+    map:
+      # 原始全局 PCD。launch 的 pcd_path 参数会覆盖这里的默认值。
+      pcd_path: ""
+
+      # 地图、里程计、Goalpoint 与 FAR 共用的坐标系。
+      frame_id: "map"
+
+      # 原始 PCD 的 XYZ 三维体素滤波边长。当前 0.05 m 去除累计重复回波，同时
+      # 保留薄墙、墙角和窄通道；测试表明完全关闭后只会显著变慢，并未减少误判。
+      source_voxel_size: 0.05
+
+      # RViz 背景使用独立 0.20 m 显示体素，不参与规划判定。
+      publish_full_map: true
+      display_voxel_size: 0.20
+
+    surface:
+      # 地面候选的 XY 索引分辨率；只用于找水平面，不是占据栅格。
+      xy_resolution: 0.10
+
+      # 同一 XY 列内保存不同高度层的 Z 分辨率。
+      z_resolution: 0.05
+
+      # 在 0.30 m XY 邻域中寻找相同高度回波，确认该点属于水平表面。
+      horizontal_support_radius: 0.30
+      support_z_tolerance: 0.10
+
+      # 水平面至少需要 8 个邻格、且覆盖 3 个环向扇区。
+      # 调大可去除墙面/噪声，却可能删除窄通道边缘；调小则可能把直墙当成地面。
+      min_support_cells: 8
+      min_support_sectors: 3
+
+      # 同一 XY 列中小于 0.35 m 的厚地面带合并；相隔数米的楼板仍分别保存。
+      candidate_min_separation: 0.35
+
+      # 普通地面、坡道候选之间允许的最大水平空隙、高差与坡度。
+      neighbor_distance: 0.22
+      max_height_delta: 0.12
+      max_slope_deg: 30.0
+      slope_height_slack: 0.04
+
+      # 楼梯连接只允许相邻且有水平支撑的踏步；不会把上下楼板垂直连起来。
+      # 实验室家具密集，默认关闭以防桌椅形成“假楼梯”；验证真实楼梯后再开启。
+      stair_enabled: false
+      stair_max_step_height: 0.22
+      stair_max_horizontal_gap: 0.18
+
+    layer_tracking:
+      # 起点实测里程计 Z=-0.19 m、脚下地面约 -0.81 m，偏移约 0.62 m。
+      robot_ground_offset: 0.62
+
+      # 从机器人附近、期望脚底高度范围内选择当前层种子。
+      seed_xy_radius: 0.40
+      seed_z_tolerance: 0.30
+
+      # 候选地面必须在里程计点下方 0.35～0.90 m，防止选中 2.11 m 天花板。
+      search_below_min: 0.35
+      search_below_max: 0.90
+
+      # 换层迟滞以及每次送给 FAR 的局部连通地表半径。
+      layer_switch_hysteresis: 0.25
+
+      # 楼梯关闭时，当前局部连通面相对脚下种子最多累计变化 ±0.20 m，防止通过
+      # 连续 0.05 m 小高差爬上桌椅。机器人移动后种子会更新，并非全图固定 Z 切片。
+      max_height_from_seed_when_stairs_disabled: 0.20
+      local_radius: 8.0
+
+      # 墙脚没有地面回波时，从相邻已选地表补充地面参考；不产生自由占据栅格。
+      ground_fill_radius: 0.25
+
+    obstacle:
+      # 点的 intensity 写为“点高－所属地面高”。低于 0.25 m 为自由，否则为障碍；
+      # 下方 FAR 的 util/terrain_free_Z 必须与本值保持一致。
+      min_height_above_ground: 0.25
+
+      # Go2 机身高度约 0.62 m；只统计脚底以上 0.25～0.70 m 的真实碰撞带。
+      # 过滤更高的桌面/吊物/上层回波，连续墙体的低处回波仍会保留。
+      max_height_above_ground: 0.70
+
+      # 地面回波允许略低于候选面的容差。
+      ground_below_tolerance: 0.12
+
+      # 一列至少 3 个有效点、其中至少 4 个障碍点且占比达到 15%，才确认障碍。
+      # 这三个参数用于过滤累计 PCD 的孤立漂移点，不会删除连续墙面。
+      min_points_per_column: 3
+      min_obstacle_points: 4
+      min_obstacle_ratio: 0.15
+
+      # 累计静态 PCD 一根墙柱可有十几个垂直体素；每列只取最低、最高两个障碍点，
+      # 避免同一障碍被重复加权形成“牢笼”。0 表示全保留，只建议诊断时使用。
+      column_max_samples: 2
+
+      # 未能关联地面的点只进紫色 unknown 调试层，不作为障碍。
+      unknown_is_obstacle: false
+
+    runtime:
+      # 重发频率用于 FAR 的轮廓/图稳定投票；静止时也会继续发布缓存结果。
+      publish_rate_hz: 2.5
+      recompute_distance: 0.05
+      recompute_height: 0.03
+
+    goal:
+      # RViz Goalpoint 先进入 raw_goal。适配器只接受全局 A* 可达且足迹无碰撞的
+      # 候选面；找不到时明确拒绝，不再把未经验证的原始目标转发给 FAR。
+      # Goalpoint 的 Z 是机器狗参考点高度，适配器会减去 0.62 m 后匹配对应楼面。
+      enable_surface_snap: true
+      raw_topic: "/far_pcd_terrain_adapter/raw_goal"
+      # output_topic 只发布不超过局部窗口的阶段目标，供 FAR 逐段规划。
+      output_topic: "/goal_point"
+      # final_topic 只发布吸附后的整次任务终点，供离线运动器判断真正完成。
+      final_topic: "/far_offline/final_goal"
+      snap_radius: 0.60
+      max_vertical_error: 0.45
+
+    global_route:
+      # 在完整 PCD 的分层候选面上运行 A*，生成静态全局指示线。
+      enabled: true
+
+      # 沿全局路线取 0.5 m 短前视点，避免直接跨过窄通道急弯。
+      stage_distance: 0.5
+
+      # 仅在 publish_guide_waypoint=false、重新由 FAR 接管运动时参与超时试探。
+      stage_retry_timeout_sec: 2.0
+
+      # 第一个值由 stage_distance 覆盖；小于到达阈值的值会被代码安全抬高。
+      stage_trial_distances: [0.5, 0.3, 0.8, 1.2, 2.0]
+      stage_reached_tolerance: 0.20
+      final_reached_tolerance: 0.30
+
+      # clean_with_route.pcd 使用 0.10 m（一格）硬净空：墙体障碍格及紧邻格不可走，
+      # 但不会按整个机身半宽在静态稀疏点云上重复膨胀而封死窄门。2026-08-07
+      # 实测从默认起点到 (-10.18,-6.42) 可达；真机完整足迹仍由 local_planner
+      # 对实时 MID360 点云硬检查。临时诊断可在 launch 中覆盖，不能只改此处后热加载。
+      body_clearance_radius: 0.10
+
+      # 0.325 m 以内的障碍会增加 A* 代价，使指示线有宽路时主动远离墙；它是软
+      # 约束，因此不会像全局硬膨胀那样把只有一两个地面格的真实窄通道直接封死。
+      preferred_clearance_radius: 0.325
+      proximity_cost_weight: 3.0
+
+      # 目标吸附距离的代价权重。提高会优先到达点击点附近，而不是为了少走一点路
+      # 就选择 snap_radius 外缘；若最近候选不可达，仍可选择稍远但可达的候选。
+      goal_snap_cost_weight: 5.0
+
+      # 若累计 PCD 的配准噪声让机器人起点正好落入膨胀障碍，允许把 A* 起点吸附到
+      # 0.60 m 内最近自由地面；真机第一段仍由 local_planner 实时碰撞检查约束。
+      start_snap_radius: 0.60
+
+      # false：PCD 稀疏孔洞不直接当障碍，但路径中心仍必须有连续候选地面；
+      # 真实运行时未知/动态障碍继续由 MID360 局部点云处理。
+      unknown_is_blocked: false
+
+      # 高差边的额外代价以及 RViz 指示线高出地面的显示高度。
+      vertical_cost_weight: 2.0
+      visualization_height: 0.08
+
+      # 直接把全局指示线上的短前视点送给离线运动器。真机同一输出由 local_planner
+      # 接收，并继续根据 MID360 局部点云动态避障；FAR 轮廓图只保留作诊断。
+      publish_guide_waypoint: true
+
+    dynamic_obstacles:
+      # 局部点云增量全局规划开关。离线启动本身不会伪造障碍；向下方 input_topic
+      # 发布 map 坐标系 PointCloud2 后，才会验证“静态底图 + 局部增量”的改道。
+      enabled: true
+      input_topic: "/terrain_map"
+
+      # intensity 高于 0.30 m 才视为障碍；再按点相对候选地面的真实 Z 高度隔离楼层。
+      obstacle_height_threshold: 0.30
+      minimum_height_above_surface: 0.25
+      maximum_height_above_surface: 1.20
+      observation_radius: 6.0
+      self_filter_radius: 0.25
+
+      # 新障碍需连续两帧确认，停止观测 6 秒后过期，不会永久污染静态 PCD。
+      voxel_size: 0.10
+      confirmation_frames: 2
+      confirmation_max_gap_sec: 0.60
+      persistence_sec: 6.0
+
+      # 与静态 PCD 三维匹配成功的墙柱不进入增量层，避免相同障碍被重复膨胀。
+      static_match_radius: 0.18
+      static_match_z_tolerance: 0.15
+
+      # Go2 半宽约 0.155 m，连同定位与跟踪余量使用 0.25 m 动态净空；
+      # 最终有向足迹和原始雷达仍由 localPlanner 逐帧复核。
+      clearance_radius: 0.25
+      replan_min_interval_sec: 0.50
+      replan_retry_sec: 1.0
+
+    topics:
+      odometry: "/state_estimation"
+      terrain_cloud: "/far_pcd_terrain_adapter/terrain_cloud"
+      terrain_local_cloud: "/far_pcd_terrain_adapter/terrain_local_cloud"
+      full_map: "/far_pcd_terrain_adapter/full_map"
+      surface_candidates_debug: "/far_pcd_terrain_adapter/surface_candidates_debug"
+      selected_ground_debug: "/far_pcd_terrain_adapter/selected_ground_debug"
+      free_debug: "/far_pcd_terrain_adapter/free_debug"
+      obstacle_debug: "/far_pcd_terrain_adapter/obstacle_debug"
+      unknown_debug: "/far_pcd_terrain_adapter/unknown_debug"
+      snapped_goal_debug: "/far_pcd_terrain_adapter/goal_on_surface"
+      global_guide_path: "/far_pcd_terrain_adapter/global_guide_path"
+      blocked_candidates_debug: "/far_pcd_terrain_adapter/blocked_candidates_debug"
+      status: "/far_pcd_terrain_adapter/status"
+      # 直接引导模式下只用于诊断；FAR 的 NO_PATH 不再阻断已验证的全局路线。
+      far_status: "/far_planner/status"
+      guide_waypoint: "/far_offline/way_point"
+      dynamic_obstacles_debug: "/far_pcd_terrain_adapter/dynamic_obstacles_debug"
+      dynamic_blocked_candidates_debug: "/far_pcd_terrain_adapter/dynamic_blocked_candidates_debug"
+
+# ============================================================================
+# 一（旧，完全禁用）、原 XY 分类器参数留档（launch 不读取，也不送给 FAR）
+# ============================================================================
+far_offline_map_source_legacy:
+  ros__parameters:
+    map:
+      # 原始全局 PCD 路径。launch 的 pcd_path 参数会覆盖这里的默认值。
+      pcd_path: ""
+
+      # 地图坐标系。必须与 FAR 的 world_frame 和 Goalpoint 坐标系一致。
+      frame_id: "map"
+
+      # RViz 全局点云的体素边长。只影响 /ndt_localizer/full_map，不直接决定障碍分类。
+      # 调小：保留更多原始细节，但内存、发布带宽和 RViz 负载增加。
+      # 调大：显示更稀疏，细杆、桌腿等小物体可能消失。
+      # 规划仍使用下方 0.10 m；这里改成 0.20 m 只为避免 36 万点拖慢 RViz。
+      voxel_size: 0.20
+
+      # /full_map 使用可靠、Transient Local QoS，新 RViz 启动后能收到最近一帧，
+      # 因此静态地图不必每 0.5 秒重发。30 秒仅作为低频保活，不影响 FAR 输入。
+      full_publish_interval_sec: 30.0
+
+      # 是否额外发布完全未降采样的 1328 万点原始地图。
+      # 仅用于查看原始 PCD；开启会显著增加内存和 DDS 带宽，不影响 FAR 规划结果。
+      publish_raw_map: false
+
+      # 原始地图重复发布的最小间隔；仅 publish_raw_map=true 时有效。
+      raw_publish_interval_sec: 5.0
+
+    planner_map:
+      # 是否生成 FAR 使用的 /ndt_localizer/planner_terrain_map。
+      enabled: false
+
+      # 分类后地形点云的输出话题。
+      topic: "/ndt_localizer/planner_terrain_map"
+
+      # 障碍分类前对原始 scans.pcd 使用的 XY/XYZ 体素边长。
+      # 必须与下方 FAR 的 voxel_dim 保持一致。
+      # 调小：轮廓更细、点更多，噪点和计算量也更多。
+      # 调大：噪声减少，但窄通道两侧可能被合并，看起来像被障碍封死。
+      voxel_size: 0.10
+
+      # -------------------- 旧分类流程留档（以下参数完全不生效） --------------------
+      # 被停用的旧节点会先用约 0.05 m 的三维体素保留垂直结构，再归入
+      # 0.10 m 的 XY 栅格；它不会再拿整张地图的最低 Z 作为所有楼面的地面。
+      # 每格以邻域有效格最低回波的分位数估计 local_ground_z，然后统计相对该局部地面
+      # 位于 obstacle_min_height～obstacle_max_height 内的回波数量与比例。
+
+      # 兼容旧版配置保留。增强版局部地面分类代码不再使用该参数；修改不会改变结果。
+      free_height_above_min_z: 0.25
+
+      # 当前格的最低回波不得比邻域局部地面高出本值，否则认为该格没有可靠地面回波，
+      # 归入未知而不是障碍。调小会增加未知空洞；调大可能把悬空物下沿误当作地面支撑。
+      ground_height_threshold: 0.15
+
+      # 相对 local_ground_z 的障碍高度下界。低于 0.25 m 的回波不作为 Go2 碰撞障碍。
+      # 若地毯边缘、地面漂移或小台阶误报，可小幅调高；过高会漏掉真实矮障碍。
+      obstacle_min_height: 0.25
+
+      # 相对 local_ground_z 的障碍高度上界。高于该值的天花板和高层回波不参与
+      # 行走高度障碍计数。调小可过滤更多高处结构，但可能漏掉会撞到机身的物体。
+      obstacle_max_height: 1.20
+
+      # 一个 XY 栅格至少包含多少个约 0.05 m 三维体素回波才允许参与分类。
+      # 调大可过滤稀疏噪声，但会增加未知空洞，并可能删除细桌腿等真实障碍。
+      min_points_per_cell: 3
+
+      # 一个栅格在障碍高度带内至少需要多少个回波才判为障碍。
+      # 当前已从 3 调到 4，用来过滤只有少量回波支撑的红色假障碍。
+      # 调得过大会漏掉只有少量回波的细小真实障碍。
+      min_obstacle_points: 4
+
+      # 障碍高度带回波数 / 当前格全部回波数的最低比例，和上一项必须同时满足。
+      # 当前已从 0.10 调到 0.15；0.20 会更激进，暂不使用。
+      # 调大抑制混合栅格中的少量漂移点，但会漏掉只占少数回波的物体边缘。
+      min_obstacle_ratio: 0.15
+
+      # 必须为 true：保留障碍格内多个 Z 高度体素，而不是把整根墙压成一个点。
+      # FAR 动态轮廓按 XY 投影命中次数滤波；关闭后，一格宽的墙可能因命中不足
+      # 被当成噪声删除，最终出现规划线穿墙。它不会改变 XY 栅格分辨率。
+      preserve_obstacle_columns: true
+
+      # 每个障碍 XY 格最多保留的垂直回波数。2 的含义是取最低与最高障碍层：
+      # 连续薄墙投影后可超过 FAR 的计数阈值，但不会把每格十几层回波全部复制进去。
+      # 设为 0 会保留全部高度层，本地图会从约 2 万点膨胀到 15 万点并导致图断开。
+      obstacle_column_max_samples: 2
+
+      # 障碍格中若确有地面回波，同时向 FAR 发布墙脚地面。原 terrainAnalysis
+      # 也是“地面与墙体回波并存”，开启后可减少墙边窄通道被误判成地面断裂。
+      publish_ground_below_obstacles: true
+
+      # 估算 local_ground_z 时搜索周边 XY 栅格的半径。
+      # 调大使地面估计更连续、抗局部空洞，但跨台阶/楼层边缘时可能混入另一高度；
+      # 调小更局部，却容易因邻域有效格不足而产生未知区域。
+      ground_neighborhood_radius: 0.60
+
+      # 邻域最低回波排序后用于地面高度的分位数，范围 0～1。
+      # 0 相当于取邻域最低点，容易被坑洞/低离群点拉低并造成假障碍。
+      # 当前已从 0.25 调到 0.30；过高会抬高地面并漏掉矮障碍，暂不继续增大。
+      ground_quantile: 0.3
+
+      # 邻域内至少需要多少个满足 min_points_per_cell 的有效格才能接受地面估计。
+      # 调大提高地面估计可信度但增加未知区；调小可填稀疏区但更容易受噪声影响。
+      min_ground_neighbors: 3
+
+      # 是否把“点太少、邻域不足或没有同层地面支撑”的未知格作为障碍送给 FAR。
+      # 当前 false：未知格仅显示在 debug 层，不进入规划主地图。
+      # 改为 true 会非常保守并显著增加障碍，通常不适合当前存在稀疏区的 PCD。
+      unknown_is_obstacle: false
+
+      # 地图分类器对每个障碍种子再做一次 XY 圆形膨胀的半径。
+      # 当前设为 0，防止与 FAR 的 util/obs_inflate_size 重复膨胀。
+      # 这是“障碍范围过大”时首先检查的参数，但当前已经关闭。
+      obstacle_inflation_radius: 0.0
+
+      # 自由点写入 intensity 的数值。FAR 用 intensity < util/terrain_free_Z 判为自由。
+      # 应保持 0.0，不建议把它当作反射强度调节。
+      free_intensity: 0.0
+
+      # 障碍点写入 intensity 的数值。必须大于 FAR 的 util/terrain_free_Z。
+      # 应保持 1.0；调小到阈值以下会把所有显式障碍误判为自由，非常危险。
+      obstacle_intensity: 1.0
+
+      # 未知点在 /ndt_localizer/planner_unknown_debug 中的显示 intensity。
+      # unknown_is_obstacle=false 时未知点不会进入 FAR 主地图；本值只影响调试点云。
+      unknown_intensity: -1.0
+
+      # 是否发布自由、障碍、未知三个调试点云，便于在 RViz 中分别开关检查误判。
+      publish_debug_layers: true
+
+# ============================================================================
+# 二、虚拟机器狗增量移动参数
+# ============================================================================
+far_offline_pose_source:
+  ros__parameters:
+    # 地面吸附后的最终导航目标。它与适配器输出的 /far_offline/way_point 短前视点
+    # 必须分开：前者只用于整次任务完成判定，后者用于驱动每一小段仿真移动。
+    final_goal_topic: "/far_offline/final_goal"
+
+    # 收到 Goalpoint 且适配器输出有效短前视点后，是否自动移动虚拟机器狗。
+    # 运行中可向 /far_offline/auto_move 发布 Bool 来暂停或继续。
+    auto_move: true
+
+    # 虚拟里程计及 TF 的更新频率。提高会让轨迹更平滑，但不会提高 FAR 规划频率。
+    update_rate_hz: 20.0
+
+    # 平面移动速度。这里只移动虚拟里程计，不会向真机发送任何运动命令。
+    linear_speed_mps: 0.60
+
+    # 跟随坡道或跨层航点时允许的最大垂直速度。
+    vertical_speed_mps: 0.25
+
+    # 虚拟机器狗朝向航点旋转时的最大偏航角速度。
+    max_yaw_rate_degps: 120.0
+
+    # 距当前短前视点小于本值后停止前进，等待下一段指示线目标。
+    waypoint_tolerance: 0.12
+
+    # 收到 FAR 的 reach=true 时，只有当前位置距上述最终目标小于本值才判定完成；
+    # 否则该诊断信号会被忽略，不再清除静态 A* 的短前视点。
+    goal_tolerance: 0.30
+
+    # 超过该时间未收到 FAR 新航点时立即停止，防止沿过期航点继续移动。
+    # 适配器当前以 2.5 Hz 重发，2 秒可容忍短暂的建图和重规划抖动。
+    waypoint_timeout_sec: 2.0
+
+    # RViz 的 2D Pose Estimate 通常把 Z 写成 0；保持 true 可保留当前正确楼层高度。
+    preserve_z_on_initialpose: true
+
+    # 用 2D Pose Estimate 改起点时是否同时清空 FAR 已累计的图；之后必须重新点 Goalpoint。
+    reset_graph_on_initialpose: true
+
+    # 虚拟轨迹相邻记录点的最小距离，以及最多保留的轨迹点数量。
+    trace_min_spacing: 0.05
+    max_trace_points: 20000
+
+# ============================================================================
+# 三、FAR 增量全局规划器参数
+# ============================================================================
+far_planner:
+  ros__parameters:
+    # -------------------- 运行与地图范围 --------------------
+
+    # FAR 轮廓更新和路径搜索频率。论文/上游常用 2.5 Hz；对 0.6 m/s 仿真足够，
+    # 同时将可见图和轮廓显示负载减半，避免 RViz 看起来“卡死”。
+    main_run_freq: 2.5
+
+    # FAR 轮廓图和碰撞检查的算法分辨率。它不能设为 0，否则矩阵和距离计算会除零；
+    # 原始输入点云的显式 VoxelGrid 由下一项独立关闭。
+    voxel_dim: 0.10
+
+    # true 表示 FAR 接收 PointCloud2 后按 voxel_dim 再做一次体素滤波。
+    input_voxel_filter_enabled: true
+
+    # 机器狗的规划碰撞直径。0.45 m 配合 0.10 m 体素后，FAR 实际中心余量约
+    # 0.325 m；比原 0.65 m 参数更适合实验室窄通道，同时仍大于 Go2 机身半宽。
+    robot_dim: 0.45
+
+    # 地面到里程计参考点的高度偏移，用于修正图节点和目标点 Z，不决定 XY 障碍分类。
+    vehicle_height: 0.62
+
+    # 当前机器人周围用于建立局部轮廓图的半径。机器狗移动后，局部图会不断合并进
+    # 全局可见图；这里不再一次性看完整张 PCD。
+    sensor_range: 10.0
+
+    # 每次从全局分类点云裁出的局部观测半径，应不大于 sensor_range。
+    terrain_range: 7.5
+
+    # FAR 每次输出的局部航点参考范围。虚拟机器狗会跟随该航点逐步前进。
+    local_planner_range: 2.5
+
+    # RViz Marker 的缩放比例，只影响可视化线宽和点大小，不影响规划结果。
+    visualize_ratio: 0.4
+
+    # 是否对轮廓观察点进行延伸，使航点尽量离开障碍轮廓顶点。
+    is_viewpoint_extend: true
+
+    # 是否启用 FAR 多层逻辑。局部地面分类可适应不同地面高度，但本次 FAR 离线验证
+    # 仍按单层可见图运行；跨楼层需要单独验证楼梯/坡道层间连接后才能开启。
+    is_multi_layer: false
+
+    # 是否弹出 OpenCV 轮廓调试窗口。正常使用保持关闭。
+    is_opencv_visual: false
+
+    # false 启用 FAR 原生增量逻辑、观测计数和动态可见图更新。
+    # 地图仍来自静态 clean_with_route.pcd，但只会按虚拟机器狗当前位置逐步被观察。
+    is_static_env: false
+
+    # 增量模式必须关闭整图预载；该参数仅在增强版静态 FAR 二进制中使用。
+    preload_static_map: false
+
+    # 是否发布给局部规划器使用的边界多边形。本实验没有局部规划器，保持关闭。
+    is_pub_boundary: false
+
+    # 是否输出高频逐帧调试日志。开启后便于查图连接，但终端输出和耗时会增加。
+    is_debug_output: false
+
+    # 是否由 /planning_attemptable 自动切换保守/尝试规划状态。
+    is_attempt_autoswitch: true
+
+    # FAR、点云、里程计和 Goalpoint 共用的全局坐标系。
+    world_frame: map
+
+    # 可见图消息中的机器人编号；单机器人也应保持唯一。
+    graph_msger/robot_id: 1
+
+    # -------------------- FAR 地图容器 --------------------
+
+    # 单层允许的垂直范围，也参与跨高度节点的容差计算。
+    map_handler/floor_height: 2.0
+
+    # FAR 世界地图的粗分块边长，不是障碍或路径分辨率。
+    map_handler/cell_length: 2.5
+
+    # 地图容器允许的最大 XY 边长，必须大于 PCD 实际跨度。
+    map_handler/map_grid_max_length: 200.0
+
+    # 地图容器允许的最大垂直范围。当前为单层实验。
+    map_handler/map_grad_max_height: 10.0
+
+    # -------------------- 障碍判定与安全距离（重点） --------------------
+
+    # 轮廓表面方向允许的角度噪声。调大可保留更多不规则轮廓，也可能产生错误连接。
+    util/angle_noise: 16.0
+
+    # FAR 上游默认使用“机体半宽 + 1 个轮廓体素”=0.325 m，并同时在轮廓图中
+    # 对每个障碍点做 3×3 像素扩张；在本实验室窄道中形成了重复安全余量，导致
+    # goal_edges=0。轮廓栅格已固定向外扩 1 格（约 0.10 m），因此这里使用 0.15 m
+    # 后的合成静态余量约为 0.25 m，仍高于 0.45 m 机宽的真实半宽 0.225 m。
+    # 真机还会由 terrain_analysis/local_planner 对实时局部点云继续做动态碰撞约束。
+    util/nav_clear_dist: 0.15
+
+    # 两条轮廓边被认为近似对齐的最大夹角。调小更严格，可能让可见图过稀疏；
+    # 调大更易连接，也可能跨过不应穿越的障碍轮廓。
+    util/accept_max_align_angle: 4.0
+
+    # FAR 对障碍点追加膨胀的体素圈数，实际半径约为本值 × voxel_dim。
+    # 当前为 1 圈，即约 0.10 m；设为 0 可用于诊断，但真机安全余量会变小。
+    # 上方地图分类膨胀已设为 0，因此当前不会发生双重膨胀。
+    util/obs_inflate_size: 1
+
+    # FAR 判定“新障碍点”的 intensity 阈值，主要影响图更新稳定性，不是自由/障碍分界。
+    # 当前地形 intensity 为自由=0、障碍=1，二者都小于 2；用于增量新点稳定性判断。
+    util/new_intensity_thred: 2.0
+
+    # 名字来自原 FAR，但这里比较的是点云 intensity（相对所属地面的高度）：
+    # intensity < 0.25 m 为自由，否则为障碍。必须与上方适配器的
+    # obstacle/min_height_above_ground 完全一致。
+    util/terrain_free_Z: 0.25
+
+    # 动态障碍成立所需最少点数。本仿真没有真实逐帧雷达，只保留原生参数。
+    util/dyosb_update_thred: 4
+
+    # 新观测点累积计数。增大更抗噪，但轮廓和节点建立更慢。
+    util/new_point_counter: 3
+
+    # 动态障碍保留时间。参数名中的 dacay 是上游代码拼写，不能改名。
+    # 只在动态环境模式下使用。
+    util/dynamic_obs_dacay_time: 1.0
+
+    # 新观测点保留时间，用于增量图更新中的短时新点集合。
+    util/new_points_decay_time: 1.0
+
+    # -------------------- 可见图稳定性 --------------------
+
+    # 图边连接投票队列长度。增大减少边抖动，但首次建立连接更慢。
+    graph/connect_votes_size: 5
+
+    # 节点丢失后继续保留的更新轮数。增大减少闪烁，也会延迟错误节点删除。
+    graph/clear_dumper_thred: 3
+
+    # 新节点成为稳定节点所需观测轮数。增大更稳，但建图更慢。
+    graph/node_finalize_thred: 5
+
+    # 节点位置与表面方向的滤波队列长度。增大更平滑，但响应延迟更高。
+    graph/filter_pool_size: 6
+
+    # -------------------- 障碍轮廓提取 --------------------
+
+    # OpenCV 轮廓图的放大倍率。调大轮廓更细，但内存和计算量上升。
+    c_detector/resize_ratio: 3.0
+
+    # 动态/增量模式使用严格“大于”判断。适配器每个已确认障碍列保留 2 个高度点，
+    # 因此这里设 1，恰好要求同一像素至少 2 次命中；孤立短墙/柱子不会被删除。
+    # 噪声过滤已由上方 min_obstacle_points 和 min_obstacle_ratio 完成，不要再设为 4。
+    c_detector/filter_count_value: 1
+
+    # 是否把轮廓处理中间图像保存到磁盘。
+    c_detector/is_save_img: false
+
+    # 轮廓图保存目录；仅 is_save_img=true 时使用。
+    c_detector/img_folder_path: /tmp
+
+    # -------------------- 目标与路径搜索 --------------------
+
+    # 机器人距目标小于该距离时判定到达。调大可能提前结束，调小可能反复修正。
+    g_planner/converge_distance: 0.15
+
+    # 目标落在障碍或无有效连接区域时，搜索附近可用目标点的最大半径。
+    # 调大可能把目标投影到较远的另一侧空间，因此应结合 RViz 的 adjusted_goal 检查。
+    # 适配器已经把阶段目标放在有足迹余量的自由候选面；FAR 只允许在 0.60 m 内
+    # 做轮廓细调，禁止再次把目标悄悄推到一两米外。
+    g_planner/goal_adjust_radius: 0.60
+
+    # 原 FAR 保留的自由空间计数阈值；当前路径实现中基本不参与主要障碍分类。
+    g_planner/free_counter_thred: 7
+
+    # 目标连接边稳定所需的投票长度。增大减少连接抖动，但 PATH_OK 出现更慢。
+    g_planner/reach_goal_vote_size: 3
+
+    # 暂时无路时沿上一条有效路径保持的规划轮数。只影响路径连续性，不改变地图障碍。
+    g_planner/path_momentum_thred: 3
+
+    # util/nav_clear_dist 现在允许显式调节；若设为 <= 0，才回退到
+    # robot_dim / 2 + voxel_dim（当前约 0.325 m）的上游派生默认值。
+    # 下列两个参数仍由 util 中的角度参数覆盖：
+    # graph/connect_angle_thred 实际由 util/accept_max_align_angle 覆盖；
+    # graph/dirs_filter_margin 实际由 util/angle_noise 覆盖。

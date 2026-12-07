@@ -1,0 +1,55 @@
+aruco_initial_pose:
+  ros__parameters:
+    # New camera/new field: old Go2 measurements must never be reused.
+    anchors_configured: false
+    camera_extrinsic_configured: false
+    robot_to_camera_xyzrpy: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    # Typed placeholder only, NOT an assigned field ID; anchors remain disabled until surveyed.
+    tag_ids: [0]
+    tag_map_poses_xyzrpy: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    dictionary: "DICT_5X5_250"
+    camera_frame: "hikvision_camera_optical_frame"
+    map_frame: "map"
+    detections_topic: "/field_aruco/detections"
+    initial_pose_topic: "/initialpose"
+    candidate_pose_topic: "/aruco_initial_pose/candidate"
+    status_topic: "/aruco_initial_pose/status"
+    used_marker_ids_topic: "/aruco_initial_pose/used_marker_ids"
+    localization_ready_topic: "/localization_ready"
+    global_odometry_topic: "/state_estimation"
+    local_odometry_topic: "/state_estimation_local"
+
+    # Point-LIO odometry compensates robot motion between image frames, so a
+    # normal walking pass needs only two good marker frames.
+    required_observations: 2
+    max_reprojection_error_px: 2.0
+    min_marker_distance_m: 0.15
+    max_marker_distance_m: 4.0
+    max_observation_gap_sec: 0.40
+    max_odometry_sync_error_sec: 0.25
+    odometry_history_sec: 3.0
+    max_candidate_spread_m: 0.25
+    max_candidate_yaw_spread_deg: 8.0
+
+    # When several configured tags are visible at once, fuse their estimates
+    # only if they agree. A moved tag then cannot silently corrupt localization.
+    max_cross_marker_spread_m: 0.50
+    max_cross_marker_yaw_spread_deg: 12.0
+    reject_inconsistent_markers: true
+    rearm_after_sec: 2.0
+    min_publish_interval_sec: 10.0
+
+    # 仅在尚未完成全局定位时，才允许 ArUco 发布 /initialpose。
+    # NDT 首次匹配成功后由 /state_estimation_local 里程计连续传播位姿；导航途中
+    # 再看到标签只发布 candidate/status 诊断，不重新运行 NDT，也不会令
+    # /localization_ready 短暂变成 false 而触发 /stop=15。
+    # 只有明确需要实验“重复遇标重匹配”时才临时改为 true。
+    trigger_when_localized: false
+    output_z: 0.0
+    initial_xy_stddev: 0.30
+    initial_yaw_stddev_deg: 10.0
+
+    # Runtime-selectable ID used by capture_anchor. Change it with:
+    # ros2 param set /aruco_initial_pose survey_tag_id <ID>
+    survey_tag_id: 0
+    survey_max_age_sec: 1.0

@@ -1,0 +1,73 @@
+# Complete classified known-layer snapshots, never partial raw LiDAR scans.
+# Shared by private FAR simulation and the explicit live PCD+terrain bridge.
+# FAR is the route authority; the PCD adapter's global A* is disabled.
+far_planner:
+  ros__parameters:
+    main_run_freq: 5.0
+    voxel_dim: 0.10
+    input_voxel_filter_enabled: true
+    terrain_snapshot_mode: true
+    native_path_project_contours: true
+    native_path_clearance: 0.25
+    # Same graph topology, bounded outward refinement to tolerate moving
+    # raster contours; every candidate still satisfies native_path_clearance.
+    # Also covers the standard profile's 0.35 m required clearance.
+    native_path_projection_max: 0.50
+    odom_sensor_offset_x: 0.22
+    odom_sensor_offset_y: 0.0
+    robot_dim: 0.45
+    vehicle_height: 0.50
+    sensor_range: 55.0
+    terrain_range: 55.0
+    local_planner_range: 2.5
+    visualize_ratio: 0.3
+    visualization.debug_publish_hz: 1.0
+    is_viewpoint_extend: false
+    is_multi_layer: false
+    is_opencv_visual: false
+    is_static_env: false
+    is_pub_boundary: false
+    is_debug_output: false
+    is_attempt_autoswitch: true
+    world_frame: map
+    graph_msger/robot_id: 1
+    map_handler/floor_height: 2.0
+    map_handler/cell_length: 2.5
+    map_handler/map_grid_max_length: 160.0
+    map_handler/map_grad_max_height: 6.0
+    util/angle_noise: 16.0
+    util/accept_max_align_angle: 4.0
+    # Graph-connection scale, not a proof of robot-footprint clearance.
+    # Contour raster inflation is configured independently below.
+    util/nav_clear_dist: 0.15
+    util/obs_inflate_size: 1
+    util/new_intensity_thred: 2.0
+    util/terrain_free_Z: 0.30
+    util/dyosb_update_thred: 4
+    util/new_point_counter: 2
+    util/dynamic_obs_dacay_time: 0.6
+    util/new_points_decay_time: 0.6
+    graph/connect_votes_size: 3
+    graph/clear_dumper_thred: 3
+    graph/node_finalize_thred: 3
+    graph/filter_pool_size: 4
+    c_detector/resize_ratio: 1.0
+    # Contours express obstacle topology, not a second square robot footprint.
+    # One circular grid-neighbourhood keeps thin walls connected; final native
+    # path clearance remains 0.25 m against obstacle points on every segment.
+    c_detector/inflate_cells: 1
+    c_detector/inflate_circular: true
+    # Keep small box corners in the visibility graph. The upstream 1.8 m
+    # perimeter threshold collapses a 40 cm box to an unroutable centre point.
+    c_graph/pillar_perimeter: 0.80
+    c_detector/contour_simplify_voxels: 0.5
+    c_detector/blur_size: 1
+    c_detector/filter_count_value: 1
+    c_detector/is_save_img: false
+    c_detector/img_folder_path: /tmp
+    g_planner/converge_distance: 0.27
+    g_planner/goal_adjust_radius: 0.40
+    g_planner/free_counter_thred: 3
+    g_planner/reach_goal_vote_size: 2
+    # Do not follow a stale forward route when FAR finds a return route.
+    g_planner/path_momentum_thred: 0

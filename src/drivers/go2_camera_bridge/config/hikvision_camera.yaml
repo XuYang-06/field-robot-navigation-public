@@ -1,0 +1,20 @@
+hikvision_camera_bridge:
+  ros__parameters:
+    # UVC/V4L2 confirmed by latest user correction; no MVS SDK. Package name is retained for ROS compatibility only.
+    capture_factory: "go2_camera_bridge.uvc_capture:open_camera"
+    # Fill in the Jetson's actual /dev/ camera path and read timeout.
+    capture_options_json: '{"device":"","width":540,"height":720,"frame_rate_fps":25.0,"read_timeout_ms":null}'
+    publish_rate: 25.0  # tentative, as confirmed by user
+    output_width: 540
+    output_height: 720
+    image_topic: "/hikvision_camera/image_raw"
+    camera_info_topic: "/hikvision_camera/camera_info"
+    frame_id: "hikvision_camera_optical_frame"
+    frame_max_age_s: 0.0  # required onsite value, zero refuses startup
+    calibration_confirmed: false
+    calibration_width: 540
+    calibration_height: 720
+    # 内参变量K：待定。未来按行填写3x3矩阵的9个数。
+    # 下列全零仅为ROS参数类型占位，不是实际内参；确认标记保持false。
+    camera_matrix: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    distortion_coefficients: [0.0, 0.0, 0.0, 0.0, 0.0]

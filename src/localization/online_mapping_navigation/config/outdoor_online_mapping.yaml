@@ -1,0 +1,41 @@
+online_mapping_health_monitor:
+  ros__parameters:
+    raw_cloud_topic: /utlidar/transformed_cloud
+    imu_topic: /utlidar/transformed_imu
+    registered_cloud_topic: /registered_scan
+    odometry_topic: /state_estimation
+    ready_topic: /localization_ready
+    status_topic: /online_mapping/health
+    publish_rate: 10.0
+    raw_cloud_timeout: 0.6
+    imu_timeout: 0.3
+    registered_cloud_timeout: 0.8
+    odometry_timeout: 0.5
+    minimum_raw_points: 100
+    minimum_registered_points: 100
+    maximum_stamp_skew: 0.15
+    maximum_pose_jump: 0.50
+    maximum_yaw_jump_deg: 45.0
+    maximum_linear_speed: 2.0
+    maximum_yaw_rate_deg: 180.0
+    maximum_roll_deg: 45.0
+    maximum_pitch_deg: 45.0
+    # Ignore Point-LIO pose/rate jumps while its initial estimate converges.
+    odometry_startup_grace_period: 5.0
+    # A single bad sample stops readiness immediately, but only repeated bad
+    # samples latch the fault and require an operator reset.
+    consecutive_odometry_violations_to_latch: 3
+    stable_duration: 3.0
+
+online_map_recorder:
+  ros__parameters:
+    input_topic: /registered_scan
+    output_topic: /overall_map
+    status_topic: /online_map/status
+    save_service: /online_map/save
+    clear_service: /online_map/clear
+    output_file: /tmp/go2_online_map_latest.pcd
+    voxel_size: 0.15
+    publish_rate: 0.5
+    preview_max_points: 350000
+    max_voxels: 2000000

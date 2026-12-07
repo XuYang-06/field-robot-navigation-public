@@ -1,0 +1,26 @@
+# Opt-in profile only. Legacy adapter, Point-LIO YAML and launch stay unchanged.
+# Driver /livox/imu is in g. Both transformed IMU topics in this profile are SI.
+livox_mid360_adapter:
+  ros__parameters:
+    imu_acceleration_scale: 9.81
+    identity_orientation_for_slam: true
+    zero_linear_acceleration_for_slam: false
+    cloud_queue_depth: 2
+    imu_queue_depth: 512
+    timestamp_is_absolute: true
+    timestamp_scale_to_ms: 1.0e-6
+    filter_livox_tags: true
+    filter_box_enabled: true
+    x_filter_min: -0.7
+    x_filter_max: 0.2
+    y_filter_min: -0.35
+    y_filter_max: 0.35
+    z_filter_min: -0.75
+    z_filter_max: 0.25
+laserMapping:
+  ros__parameters:
+    mapping.acc_norm: 9.81
+    mapping.satu_acc: 30.0
+    mapping.imu_time_inte: 0.005
+    common.imu_topic: /utlidar/transformed_imu
+    common.lid_topic: /utlidar/transformed_cloud

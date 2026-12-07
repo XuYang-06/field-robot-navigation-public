@@ -1,0 +1,66 @@
+# Example profile. Set mounting geometry and verify chassis control before hardware use.
+wheeled_base:
+  motion_mode: commissioning
+  base_length: 0.58
+  base_width: 0.5
+  footprint_margin: 0.03
+  planning_radius_override: 0.3
+  sensor_offset_x: 0.30
+  sensor_offset_y: 0.20
+  robot_ground_offset: 0.85
+  self_filter_enabled: true
+  self_filter_body_z_min: 0.02
+  self_filter_body_z_max: 0.75
+  self_filter_margin_xy: 0.05
+  self_filter_surface_path: ""
+  mid360_roll: 0.0
+  mid360_pitch: 0.0
+  mid360_yaw: 0.0
+  mid360_x: 0.0
+  mid360_y: 0.0
+  mid360_z: 0.0
+  raw_min_rel_z: -0.81
+  raw_max_rel_z: 0.65
+  raw_min_range: 0.12
+  terrain_min_rel_z: -1.0
+  terrain_max_rel_z: 0.8
+  ground_height_tolerance: 0.08
+  max_step_height: 0.04
+  max_slope: 0.35
+  free_height: 0.04
+  obstacle_height: 0.1
+  obstacle_max_height: 1.5
+  max_speed: 0.10
+  max_yaw_rate: 0.10
+  reported_base_max_speed: 3.0
+  grid_half_width: 8.0
+  control_lookahead: 1.0
+  route_check_horizon: 1.0
+  raw_forward_max_x: 3.0
+  raw_guard_radius: 3.0
+  max_linear_acceleration: 0.25
+  max_yaw_acceleration: 0.5
+  bridge_calibration: null
+  can_spin_in_place: true
+  geometry_confirmed: false
+  calibration_confirmed: false
+  stm32_watchdog_confirmed: true
+  bridge_test_mapping:
+    max_linear_x: 0.20
+    max_angular_z: 0.35
+    raw_drive_max: 0.10
+    raw_turn_max: 0.20
+    forward_gain: 7.8125
+    backward_gain: 6.25
+    left_gain: 2.0
+    right_gain: 1.69
+    raw_drive_limit: 0.40
+    raw_turn_limit: 0.12
+    drive_sign: -1.0
+    turn_sign: -1.0
+commissioning_notes:
+  purpose: full_navigation_and_real_usb_motion_trial
+  speed_units: ROS nominal commands; physical speed is not yet calibrated
+  bridge_mapping: original rostoc normalization and gains; smaller raw limits
+  competition_target_profile: wheeled_base.yaml retains 1.40 m/s and 1.00 rad/s
+  motion_enabled_by_entry: start_wheeled_navigation.sh; USB output is real by default

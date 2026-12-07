@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>wheeled_hybrid_nav</name><version>0.1.0</version>
+  <description>Official Smac Hybrid A* integration and continuous forward path tracking.</description>
+  <maintainer email="maintainer@example.com">Moon Robot Maintainers</maintainer>
+  <license>Apache-2.0</license>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend><depend>rclpy</depend><depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend><depend>geometry_msgs</depend><depend>std_msgs</depend>
+  <depend>visualization_msgs</depend><depend>nav2_costmap_2d</depend>
+  <depend>go2_ground_nav</depend>
+  <depend>eigen</depend><depend>ompl</depend><depend>python3</depend>
+  <test_depend>wheeled_nav</test_depend>
+  <export><build_type>ament_cmake</build_type></export>
+</package>

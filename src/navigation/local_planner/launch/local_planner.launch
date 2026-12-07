@@ -1,0 +1,174 @@
+<launch>
+
+  <arg name="sensorOffsetX" default="0.0"/>
+  <arg name="sensorOffsetY" default="0.0"/>
+  <arg name="cameraOffsetZ" default="0.0"/>
+  <arg name="twoWayDrive" default="false"/>
+  <arg name="maxSpeed" default="0.5"/>
+  <arg name="yawRateGain" default="1.25"/>
+  <arg name="maxYawRate" default="60.0"/>
+  <arg name="maxYawAccel" default="240.0"/>
+  <arg name="yawRateDeadband" default="2.0"/>
+  <arg name="autonomyMode" default="false"/>
+  <arg name="autonomySpeed" default="1.0"/>
+  <!-- The online FAR mode has no static route-repair path.  Keep the
+       historical default for the indoor/NDT launch, but allow outdoor launch
+       files to follow FAR's direct /way_point output. -->
+  <arg name="useActivePathDirection" default="true"/>
+  <arg name="joyToSpeedDelay" default="2.0"/>
+  <arg name="goalCloseDis" default="0.4"/>
+  <arg name="goalX" default="0.0"/>
+  <arg name="goalY" default="0.0"/>
+  <arg name="is_real_robot" default="true"/>
+  <!-- 原始 MID-360 安全层的空间离群过滤；设 minNeighbors=0 可显式关闭。 -->
+  <arg name="rawSafetyOutlierRadius" default="0.12"/>
+  <arg name="rawSafetyMinNeighbors" default="2"/>
+
+  <node pkg="local_planner" exec="localPlanner" name="localPlanner" output="screen">
+    <param name="pathFolder" value="$(find-pkg-share local_planner)/paths" />
+    <!--
+      MID360/body 与轨迹库都以 +X 为前向、Y 为横向。Go2 机身约长 0.70 m、
+      宽 0.31 m；旧值把长宽写反，会把窄通道的横向碰撞宽度错误放大到 0.70 m。
+      pathScale=0.75 还会在碰撞检查时留出约 5 cm/侧的额外横向余量。
+    -->
+    <param name="vehicleLength" value="0.70" />
+    <param name="vehicleWidth" value="0.31" />
+    <param name="sensorOffsetX" value="$(var sensorOffsetX)" />
+    <param name="sensorOffsetY" value="$(var sensorOffsetY)" />
+    <param name="twoWayDrive" value="$(var twoWayDrive)" />
+    <param name="laserVoxelSize" value="0.05" />
+    <!--
+      terrain_map 已先按 5 cm 处理；局部规划再用 20 cm 会把本次实测的窄障碍
+      （25 个有效点、约 14 cm 宽）压成单点。保留 10 cm 可维持障碍横向形状。
+    -->
+    <param name="terrainVoxelSize" value="0.1" />
+    <param name="useTerrainAnalysis" value="true" />
+    <!--
+      近场原始扫描安全层：terrainAnalysis 需要足够的局部地面样本才能估计高度，
+      细杆、桌腿或只有少量回波的新障碍可能在分类前被过滤。开启后，局部规划器
+      会把 MID360 当前 body 点云中位于机身碰撞高度带内的点直接并入碰撞检查；
+      它不替代 terrain_map，只负责兜住稀疏障碍和全局注册延迟。
+    -->
+    <param name="useRawScanSafetyLayer" value="true" />
+    <!--
+      使用定位前的 10 Hz MID360 body 点云做即时安全判断。不要改成 registered_scan：
+      后者经过 Point-LIO/NDT 降频和全局航向变换，不适合作为最后一道近场防撞层。
+    -->
+    <param name="rawSafetyCloudTopic" value="/utlidar/transformed_cloud" />
+    <!-- 去掉距机器人中心 25 cm 内可能属于机身/雷达外壳的自反射。 -->
+    <param name="rawSafetyMinRange" value="0.25" />
+    <!--
+      相对 MID360 原点高度的原始点云安全带。当前点云地面平面拟合得到雷达
+      原点离地约 0.50 m；下限取 -0.42 m，保留约 8 cm 地面净空并检测低矮障碍。
+    -->
+    <param name="rawSafetyMinRelZ" value="-0.42" />
+    <param name="rawSafetyMaxRelZ" value="0.25" />
+    <!-- 超过 0.5 秒的原始扫描不继续作为障碍，避免雷达停流后留下永久残影。 -->
+    <param name="rawSafetyTimeout" value="0.5" />
+    <!-- 原始反射强度不是高度；赋 1.5 m 仅作为“硬障碍”标签参与碰撞判断。 -->
+    <param name="rawSafetyObstacleHeight" value="1.5" />
+    <!-- 至少有一个 12 cm 邻域回波支持才作为硬障碍，抑制悬空鬼影。 -->
+    <param name="rawSafetyOutlierRadius" value="$(var rawSafetyOutlierRadius)" />
+    <param name="rawSafetyMinNeighbors" value="$(var rawSafetyMinNeighbors)" />
+    <param name="checkObstacle" value="true" />
+    <param name="checkRotObstacle" value="false" />
+    <!-- 恢复上游 3 m 局部轨迹视野；2 m 会让障碍后的回归点落在候选范围外。 -->
+    <param name="adjacentRange" value="3.0" />
+    <param name="obstacleHeightThre" value="0.3" />
+    <param name="groundHeightThre" value="0.1" />
+    <param name="costHeightThre" value="0.1" />
+    <param name="costScore" value="0.02" />
+    <param name="useCost" value="false" />
+    <!-- terrainAnalysis 每个地形格本身已要求足够回波，单个有效障碍格即可阻断路径。 -->
+    <param name="pointPerPathThre" value="1" />
+    <param name="minRelZ" value="-0.5" />
+    <param name="maxRelZ" value="0.25" />
+    <param name="maxSpeed" value="$(var maxSpeed)" />
+    <param name="dirWeight" value="0.02" />
+    <param name="dirThre" value="90.0" />
+    <param name="dirToVehicle" value="false" />
+    <!--
+      左右绕障分数接近时，保留上一帧方向所需的最低相对分数。
+      MID360 非重复扫描会使左右分数逐帧波动；0.55 表示旧方向只要仍达到本帧
+      最优分数的 55% 且碰撞检查通过，就继续沿同侧绕行。原侧被真正封死时其分数
+      会变为 0，仍会立即安全换边，不会为了平滑而穿过障碍。
+    -->
+    <param name="pathHysteresisScoreRatio" value="0.55" />
+    <!-- 允许同侧连续路径比瞬时最优路径多 30 度目标误差，减少绕障中途反复回正。 -->
+    <param name="pathHysteresisGoalErrorAllowance" value="30.0" />
+    <!--
+      从 local_route_repair 的完整活动路线读取近场方向。0.8 m 前视保留局部 A*
+      已选择的绕障侧，避免只追逐障碍后的单个 /way_point 而重新左右选边。
+    -->
+    <param name="useActivePathDirection" value="$(var useActivePathDirection)" />
+    <param name="activePathTopic" value="/active_tracking_path" />
+    <param name="activePathLookahead" value="0.8" />
+    <!-- 活动路线超过 0.5 秒未更新时退回 /way_point；原始点云超时仍独立停车。 -->
+    <param name="activePathTimeout" value="0.5" />
+    <param name="pathScale" value="0.75" />
+    <param name="minPathScale" value="0.5" />
+    <param name="pathScaleStep" value="0.25" />
+    <param name="pathScaleBySpeed" value="true" />
+    <param name="minPathRange" value="1.0" />
+    <param name="pathRangeStep" value="0.5" />
+    <param name="pathRangeBySpeed" value="true" />
+    <param name="pathCropByGoal" value="true" />
+    <param name="autonomyMode" value="$(var autonomyMode)" />
+    <param name="autonomySpeed" value="$(var autonomySpeed)" />
+    <param name="joyToSpeedDelay" value="$(var joyToSpeedDelay)" />
+    <param name="joyToCheckObstacleDelay" value="5.0" />
+    <param name="goalClearRange" value="0.5" />
+    <param name="goalX" value="$(var goalX)" />
+    <param name="goalY" value="$(var goalY)" />
+  </node>
+
+  <node pkg="local_planner" exec="pathFollower" name="pathFollower" output="screen">
+    <param name="sensorOffsetX" value="$(var sensorOffsetX)" />
+    <param name="sensorOffsetY" value="$(var sensorOffsetY)" />
+    <param name="pubSkipNum" value="1" />
+    <param name="twoWayDrive" value="$(var twoWayDrive)" />
+    <param name="lookAheadDis" value="0.5" />
+    <!--
+      实机曾记录到局部路径跳变时角速度在 -80 与 +80 deg/s 之间直接换向。
+      降低比例增益和最大角速度，并用角加速度限制跨过零点，避免避障时左右满舵摇头。
+    -->
+    <param name="yawRateGain" value="$(var yawRateGain)" />
+    <param name="stopYawRateGain" value="$(var yawRateGain)" />
+    <param name="maxYawRate" value="$(var maxYawRate)" />
+    <!-- 自主导航最大角加速度，单位 deg/s^2；安全停车不受此缓变限制。 -->
+    <param name="maxYawAccel" value="$(var maxYawAccel)" />
+    <!-- 小于 2 度的方向误差不反复纠正。 -->
+    <param name="yawRateDeadband" value="$(var yawRateDeadband)" />
+    <param name="maxSpeed" value="$(var maxSpeed)" />
+    <param name="maxAccel" value="2.0" />
+    <param name="switchTimeThre" value="1.0" />
+    <param name="dirDiffThre" value="0.4" />
+    <param name="omniDirDiffThre" value="1.5" />
+    <param name="noRotSpeed" value="10.0"/>
+    <param name="stopDisThre" value="0.3" />
+    <param name="slowDwnDisThre" value="0.75" />
+    <param name="useInclRateToSlow" value="false" />
+    <param name="inclRateThre" value="120.0" />
+    <param name="slowRate1" value="0.25" />
+    <param name="slowRate2" value="0.5" />
+    <param name="slowTime1" value="2.0" />
+    <param name="slowTime2" value="2.0" />
+    <param name="useInclToStop" value="false" />
+    <param name="inclThre" value="45.0" />
+    <param name="stopTime" value="5.0" />
+    <param name="noRotAtStop" value="false" />
+    <param name="noRotAtGoal" value="true" />
+    <param name="autonomyMode" value="$(var autonomyMode)" />
+    <param name="autonomySpeed" value="$(var autonomySpeed)" />
+    <param name="joyToSpeedDelay" value="$(var joyToSpeedDelay)" />
+    <param name="goalCloseDis" value="$(var goalCloseDis)"/>
+    <!-- 超过 1 秒没有由新局部点云生成的 /path 时立即停车，禁止沿用旧避障结果。 -->
+    <param name="pathTimeout" value="1.0"/>
+    <param name="is_real_robot" value="$(var is_real_robot)"/>
+  </node>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="vehicleTransPublisher" args="-$(var sensorOffsetX) -$(var sensorOffsetY) 0 0 0 0 /sensor /vehicle"/>
+
+  <node pkg="tf2_ros" exec="static_transform_publisher" name="sensorTransPublisher" args="0 0 $(var cameraOffsetZ) -1.5707963 0 -1.5707963 /sensor /camera"/>
+  
+</launch>

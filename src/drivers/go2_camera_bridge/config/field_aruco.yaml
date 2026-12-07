@@ -1,0 +1,12 @@
+/**:
+  ros__parameters:
+    dictionary: "DICT_5X5_250"
+    marker_size: 0.3  # unused for unknown IDs with strict per-ID mode
+    marker_sizes_by_id_json: "{}"  # map each marker ID to its measured size in metres
+    require_known_marker_size: true
+    image_topic: "/hikvision_camera/image_raw"
+    camera_info_topic: "/hikvision_camera/camera_info"
+    detections_topic: "/field_aruco/detections"
+    poses_topic: "/field_aruco/poses"
+    debug_image_topic: "/field_aruco/debug_image"
+    tf_prefix: "field_aruco_"

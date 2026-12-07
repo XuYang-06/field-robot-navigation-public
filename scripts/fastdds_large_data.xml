@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Fast-DDS 2.1 (ROS 2 Foxy) profile for the wheeled navigation stack.
+  The default 512 KB shared-memory segment is smaller than one FAR terrain
+  snapshot (~0.6 MB) or one PCD terrain layer (~1.6 MB). Readers of those
+  topics were observed to stall for minutes. Give every participant a larger
+  segment and keep UDP for discovery and for processes without this profile.
+-->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <transport_descriptors>
+    <transport_descriptor>
+      <transport_id>nav_shm_large</transport_id>
+      <type>SHM</type>
+      <segment_size>16777216</segment_size>
+    </transport_descriptor>
+    <transport_descriptor>
+      <transport_id>nav_udp</transport_id>
+      <type>UDPv4</type>
+      <sendBufferSize>8388608</sendBufferSize>
+      <receiveBufferSize>8388608</receiveBufferSize>
+    </transport_descriptor>
+  </transport_descriptors>
+  <participant profile_name="nav_large_data_participant" is_default_profile="true">
+    <rtps>
+      <userTransports>
+        <transport_id>nav_shm_large</transport_id>
+        <transport_id>nav_udp</transport_id>
+      </userTransports>
+      <useBuiltinTransports>false</useBuiltinTransports>
+    </rtps>
+  </participant>
+</profiles>

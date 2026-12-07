@@ -1,0 +1,20 @@
+# Measured black outer marker edge. Paper margin is excluded.
+dictionary: DICT_4X4_50
+marker_size: 0.022
+clearance: 0.10
+# Measure from rotation/body centre to the foremost solid vehicle part.
+front_extent: null
+# T_body_camera_optical: xyz in metres, roll/pitch/yaw in radians.
+# This is independent of the currently unfinished lidar-camera calibration.
+body_from_camera_xyzrpy: null
+# Truss origin: centre of its nearest front envelope, at ground level.
+# X points outward, Z upward, Y follows the right-hand rule.
+# Provide your own measured marker poses.
+# Do not treat markers on different surfaces as coplanar.
+marker_xyzrpy:
+  2: null
+  3: null
+  6: null
+  10: null
+max_reprojection_error: 2.0
+observation_timeout: 0.4

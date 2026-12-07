@@ -1,0 +1,10 @@
+<library path="local_route_repair_grid_astar_plugin">
+  <class
+    name="local_route_repair/GridAStarRejoin"
+    type="local_route_repair::GridAStarRejoinPlugin"
+    base_class_type="local_route_repair::LocalRouteRepairPlugin">
+    <description>
+      在局部点云栅格上检测全局指示线阻挡，并使用 A* 生成到障碍后回归点的安全绕行路径。
+    </description>
+  </class>
+</library>

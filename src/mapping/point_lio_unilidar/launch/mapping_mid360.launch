@@ -1,0 +1,55 @@
+<launch>
+  <arg name="rviz" default="false" />
+  <!-- Keep false when this file is included by another launch which already
+       owns the Livox driver.  The standalone mapping script sets it true. -->
+  <arg name="start_livox_driver" default="false" />
+  <arg name="pcd_save_en" default="false" />
+  <arg name="pcd_save_interval" default="-1" />
+  <arg name="pcd_save_path" default="" />
+  <arg name="publish_path" default="false" />
+  <arg name="roll" default="-0.013030358" />
+  <arg name="pitch" default="0.568011494" />
+  <arg name="yaw" default="0.0" />
+  <arg name="x" default="0.0" />
+  <arg name="y" default="0.0" />
+  <arg name="z" default="0.0" />
+
+  <include if="$(var start_livox_driver)"
+           file="$(find-pkg-share livox_ros_driver2)/launch_ROS2/pointcloud_MID360_launch.py" />
+
+  <node pkg="transform_sensors" exec="livox_mid360_adapter" name="livox_mid360_adapter" output="screen">
+    <param name="roll" value="$(var roll)" />
+    <param name="pitch" value="$(var pitch)" />
+    <param name="yaw" value="$(var yaw)" />
+    <param name="x" value="$(var x)" />
+    <param name="y" value="$(var y)" />
+    <param name="z" value="$(var z)" />
+  </node>
+
+  <node pkg="point_lio_unilidar" exec="pointlio_mapping" name="laserMapping" output="screen">
+    <param from="$(find-pkg-share point_lio_unilidar)/config/mid360.yaml" />
+
+    <param name="use_imu_as_input" value="false"/>
+    <param name="prop_at_freq_of_imu" value="true"/>
+    <param name="check_satu" value="true"/>
+    <param name="init_map_size" value="10"/>
+    <param name="point_filter_num" value="1"/>
+
+    <param name="space_down_sample" value="true" />
+    <param name="filter_size_surf" value="0.1" />
+    <param name="filter_size_map" value="0.1" />
+    <param name="cube_side_length" value="1000.0" />
+    <param name="runtime_pos_log_enable" value="false" />
+    <param name="pcd_save.pcd_save_en" value="$(var pcd_save_en)" />
+    <param name="pcd_save.interval" value="$(var pcd_save_interval)" />
+    <param name="pcd_save.file_path" value="$(var pcd_save_path)" />
+    <param name="publish.path_en" value="$(var publish_path)" />
+
+    <remap from="/cloud_registered" to="/registered_scan" />
+    <remap from="/aft_mapped_to_init" to="/state_estimation" />
+  </node>
+
+  <group if="$(var rviz)">
+    <node launch-prefix="nice" pkg="rviz2" exec="rviz2" name="rviz" args="-d $(find-pkg-share point_lio_unilidar)/rviz_cfg/loam_livox2.rviz"/>
+  </group>
+</launch>

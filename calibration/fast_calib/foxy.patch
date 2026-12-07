@@ -1,0 +1,131 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 0c97506..bcac55a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -13,7 +13,17 @@ find_package(pcl_conversions REQUIRED)
+ find_package(rosbag2_cpp REQUIRED)
+
+ find_package(PCL 1.10 REQUIRED)
+-find_package(OpenCV REQUIRED)
++set(FAST_CALIB_OPENCV_ROOT "" CACHE PATH "Isolated OpenCV 4.2 development headers")
++if(FAST_CALIB_OPENCV_ROOT)
++  set(OpenCV_INCLUDE_DIRS "${FAST_CALIB_OPENCV_ROOT}/usr/include/opencv4")
++  foreach(component core imgproc imgcodecs calib3d features2d flann aruco highgui videoio)
++    find_file(OPENCV42_${component} NAMES libopencv_${component}.so.4.2
++      PATHS /usr/lib/aarch64-linux-gnu NO_DEFAULT_PATH REQUIRED)
++    list(APPEND OpenCV_LIBRARIES "${OPENCV42_${component}}")
++  endforeach()
++else()
++  find_package(OpenCV REQUIRED)
++endif()
+
+ # Include directories
+ include_directories(
+diff --git a/include/common_lib.h b/include/common_lib.h
+index 7e76356..d5c2ab8 100755
+--- a/include/common_lib.h
++++ b/include/common_lib.h
+@@ -8,7 +8,11 @@ which is included as part of this source code package.
+ #ifndef COMMON_LIB_H
+ #define COMMON_LIB_H
+
+-#include <opencv2/opencv.hpp>
++#include <opencv2/core.hpp>
++#include <opencv2/imgproc.hpp>
++#include <opencv2/imgcodecs.hpp>
++#include <opencv2/calib3d.hpp>
++#include <opencv2/highgui.hpp>
+ #include <pcl/io/pcd_io.h>
+ #include <pcl/io/ply_io.h>
+ #include <pcl/point_types.h>
+diff --git a/src/data_preprocess.hpp b/src/data_preprocess.hpp
+index a24dfa3..b4546ad 100644
+--- a/src/data_preprocess.hpp
++++ b/src/data_preprocess.hpp
+@@ -13,6 +13,7 @@ which is included as part of this source code package.
+ #include <pcl/point_types.h>
+ #include <pcl_conversions/pcl_conversions.h>
+ #include <rclcpp/rclcpp.hpp>
++#include <rclcpp/serialization.hpp>
+ #include <rosbag2_cpp/reader.hpp>
+ #include <rosbag2_cpp/readers/sequential_reader.hpp>
+ #include <sensor_msgs/msg/point_cloud2.hpp>
+@@ -64,8 +65,14 @@ private:
+         try
+         {
+             // 创建bag读取器
+-            rosbag2_cpp::Reader reader;
+-            reader.open(bag_path);
++            rosbag2_cpp::readers::SequentialReader reader;
++            rosbag2_cpp::StorageOptions storage;
++            storage.uri=bag_path;
++            storage.storage_id="sqlite3";
++            rosbag2_cpp::ConverterOptions converter;
++            converter.input_serialization_format="cdr";
++            converter.output_serialization_format="cdr";
++            reader.open(storage,converter);
+
+             // 设置序列化格式
+             rclcpp::Serialization<sensor_msgs::msg::PointCloud2> serialization;
+diff --git a/src/lidar_detect.hpp b/src/lidar_detect.hpp
+index 19bd0fd..30a9cae 100644
+--- a/src/lidar_detect.hpp
++++ b/src/lidar_detect.hpp
+@@ -9,7 +9,11 @@ which is included as part of this source code package.
+ #define LIDAR_DETECT_HPP
+ #include <sensor_msgs/msg/point_cloud2.hpp>
+ #include <Eigen/Dense>
+-#include <opencv2/opencv.hpp>
++#include <opencv2/core.hpp>
++#include <opencv2/imgproc.hpp>
++#include <opencv2/imgcodecs.hpp>
++#include <opencv2/calib3d.hpp>
++#include <opencv2/highgui.hpp>
+ #include <rclcpp/rclcpp.hpp>
+ #include <pcl/filters/voxel_grid.h>
+ #include <pcl/sample_consensus/sac_model_circle3d.h>
+diff --git a/src/main.cpp b/src/main.cpp
+index 09f404c..0d58eec 100644
+--- a/src/main.cpp
++++ b/src/main.cpp
+@@ -33,6 +33,11 @@ int main(int argc, char **argv)
+   cv::Mat img_input = dataPreprocessPtr->img_input_;
+   pcl::PointCloud<pcl::PointXYZ>::Ptr cloud_input = dataPreprocessPtr->cloud_input_;
+
++  if (img_input.empty() || cloud_input->empty()) {
++    RCLCPP_ERROR(node->get_logger(), "Calibration needs a readable image and nonempty PointCloud2 bag");
++    return 2;
++  }
++
+   // 检测 QR 码
+   PointCloud<PointXYZ>::Ptr qr_center_cloud(new PointCloud<PointXYZ>);
+   qr_center_cloud->reserve(4);
+@@ -43,6 +48,11 @@ int main(int argc, char **argv)
+   lidar_center_cloud->reserve(4);
+   lidarDetectPtr->detect_lidar(cloud_input, lidar_center_cloud);
+
++  if (qr_center_cloud->size()!=4 || lidar_center_cloud->size()!=4) {
++    RCLCPP_ERROR(node->get_logger(), "Expected four matched centres from both sensors");
++    return 3;
++  }
++
+   // 对 QR 和 LiDAR 检测到的圆心进行排序
+   PointCloud<PointXYZ>::Ptr qr_centers(new PointCloud<PointXYZ>);
+   PointCloud<PointXYZ>::Ptr lidar_centers(new PointCloud<PointXYZ>);
+diff --git a/src/qr_detect.hpp b/src/qr_detect.hpp
+index dc79330..1c2c8d0 100644
+--- a/src/qr_detect.hpp
++++ b/src/qr_detect.hpp
+@@ -10,7 +10,11 @@ which is included as part of this source code package.
+ #include <sensor_msgs/msg/point_cloud2.hpp>
+ #include <rclcpp/rclcpp.hpp>
+ #include <opencv2/aruco.hpp>
+-#include <opencv2/opencv.hpp>
++#include <opencv2/core.hpp>
++#include <opencv2/imgproc.hpp>
++#include <opencv2/imgcodecs.hpp>
++#include <opencv2/calib3d.hpp>
++#include <opencv2/highgui.hpp>
+ #include "common_lib.h"
+
+ class QRDetect

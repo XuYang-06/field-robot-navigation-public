@@ -1,0 +1,59 @@
+<launch>
+
+  <arg name="considerDrop" default="true"/>
+  <arg name="noDataObstacle" default="false"/>
+
+  <node pkg="terrain_analysis" exec="terrainAnalysis" name="terrainAnalysis" output="screen">
+    <param name="scanVoxelSize" value="0.05" />
+    <param name="decayTime" value="2.0" />
+    <param name="noDecayDis" value="0.0" />
+    <param name="clearingDis" value="8.0" />
+    <param name="useSorting" value="true" />
+    <param name="quantileZ" value="0.25" />
+    <!--
+      把有稳定底部回波的负障碍转换成虚拟实体障碍。下降至少 0.20 m 且同一
+      20 cm 地形格累计至少 3 个低点才确认，抑制玻璃穿透和单点离群误报。
+      虚拟高度 0.40 m 高于下游 0.30 m 判障阈值，也落在 FAR 的碰撞高度带内。
+    -->
+    <param name="considerDrop" value="$(var considerDrop)" />
+    <param name="dropHeightThre" value="0.20" />
+    <param name="minDropPointNum" value="3" />
+    <param name="dropObstacleHeight" value="0.40" />
+    <param name="limitGroundLift" value="false" />
+    <param name="maxGroundLift" value="0.15" />
+    <param name="clearDyObs" value="false" />
+    <param name="minDyObsDis" value="0.3" />
+    <param name="minDyObsAngle" value="0.0" />
+    <param name="minDyObsRelZ" value="-0.3" />
+    <param name="absDyObsRelZThre" value="0.2" />
+    <param name="minDyObsVFOV" value="-16.0" />
+    <param name="maxDyObsVFOV" value="16.0" />
+    <param name="minDyObsPointNum" value="1" />
+    <!--
+      MID360 的近车地面会因安装高度、入射角和 2 秒时域滤波而出现稀疏网格。
+      noDataObstacle=true 会把每个点数不足 minBlockPointNum 的 20 cm 网格，直接
+      填成 intensity=vehicleHeight 的实体障碍。实机实测这会从车前约 0.35 m 起
+      生成一堵并不存在的 1.5 m 高墙，局部规划器只能不断选择左右弯路。
+
+      当前系统已有完整静态全局路线；局部层只负责用 MID360 的真实回波发现新增
+      障碍，因此未知网格不能直接等同于障碍。关闭该补墙不会关闭真实障碍检测：
+      terrainAnalysis 仍会输出相对局部地面的实际高度，localPlanner 仍按
+      obstacleHeightThre 做碰撞判断。
+    -->
+    <param name="noDataObstacle" value="$(var noDataObstacle)" />
+    <param name="noDataBlockSkipNum" value="0" />
+    <param name="minBlockPointNum" value="10" />
+    <param name="maxElevBelowVeh" value="-0.6" />
+    <param name="noDataAreaMinX" value="0.3" />
+    <param name="noDataAreaMaxX" value="1.8" />
+    <param name="noDataAreaMinY" value="-0.9" />
+    <param name="noDataAreaMaxY" value="0.9" />
+    <param name="vehicleHeight" value="1.5" />
+    <param name="voxelPointUpdateThre" value="100" />
+    <param name="voxelTimeUpdateThre" value="2.0" />
+    <param name="minRelZ" value="-1.5" />
+    <param name="maxRelZ" value="0.5" />
+    <param name="disRatioZ" value="0.2" />
+  </node>
+
+</launch>

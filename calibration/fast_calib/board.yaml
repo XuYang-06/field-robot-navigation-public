@@ -1,0 +1,9 @@
+# Metres; dimensions confirmed by the operator on 2026-11-01.
+marker_size: 0.20
+circle_radius: 0.12
+delta_width_qr_center: 0.55   # HALF left/right marker centre spacing
+delta_height_qr_center: 0.35  # HALF top/bottom marker centre spacing
+delta_width_circles: 0.50     # full left/right hole centre spacing
+delta_height_circles: 0.40    # full top/bottom hole centre spacing
+# This pinned FAST-Calib version uses DICT_6X6_250, IDs 1/2/3/4:
+# top-left 1, top-right 2, bottom-left 3, bottom-right 4.

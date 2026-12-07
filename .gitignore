@@ -1,0 +1,64 @@
+build/
+install/
+log/
+/build_wheeled/
+/install_wheeled/
+/log_wheeled/
+log_runtime/
+.deps/
+.deploy/
+.snapshots/
+Testing/
+
+# 运行输出留在本机；版本检查点按明确清单强制纳入少量 report.json。
+/results/
+
+# ROS bag 和录屏数据
+*.db3
+*.db3-shm
+*.db3-wal
+*.mcap
+*.bag
+*.webm
+
+# 大型点云与建图输出由 maps/README_CN.md 记录，不放入 Git。
+maps/*.pcd
+maps/*.ply
+maps/backups/
+
+# 本机连接文档包含登录凭据，单独本地保管。
+/docs/NX_COMPUTE_CONNECTION_CN.md
+
+# Python / IDE 临时文件
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+
+# 可复现发行档案在本机交付，不将压缩包与解压验证树放入 Git。
+/releases/
+
+# GitHub source snapshots: retain generated artifacts in the separate full backup.
+/deployment_artifacts/
+/nav_backups/
+/integrations/ros2_bridge/ros_link_results/
+*.tar.gz
+*.tgz
+*.zip
+.env
+.env.*
+!.env.example
+
+# Isolated Hybrid experiment build and test products.
+/build_hybrid/
+/install_hybrid/
+/log_hybrid/
+/build_astar2d/
+/install_astar2d/
+/log_astar2d/
+/build_survey/
+/install_survey/
+/log_survey/
+/build_truss/
+/install_truss/
+/log_truss/
